@@ -1,0 +1,276 @@
+"""Experimental figures for looking at the book table.
+
+Three ways to draw the same data — for the `docs/experimental/book.md` page, not
+for the main narrative yet:
+
+  1. `book-ladder-20levels.png`  one row as a ladder: price on y, bar = size
+  2. `book-cumulative-depth.png` one row as a depth curve: how much BTC is within
+                                 X USD of the mid, cumulatively
+  3. `book-heatmap-60s.png`      60 seconds of the book as a price x time heatmap:
+                                 where the resting size sits, and how it moves
+
+Run:
+    MPLBACKEND=Agg MPLCONFIGDIR=/tmp/mplc \
+        python3 tools/make_book_figures.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pyarrow.parquet as pq
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import figure_style as fs  # noqa: E402
+
+BOOK = (HERE / "data" / "sample.crypto.lake" / "book" / "exchange=BINANCE"
+        / "symbol=BTC-USDT" / "dt=2022-10-01" / "1.snappy.parquet")
+IMG = HERE.parent / "docs" / "img"
+OUT = HERE / "out"          # heatmaps: tried and set aside, kept out of docs/
+ROW = 431744            # 12:00:00.048 UTC
+LEVELS = 20
+WINDOW = 600            # snapshots = 60 s at 10 Hz
+
+
+def read(cols, rows=None):
+    d = pq.read_table(BOOK, columns=cols).to_pydict()
+    if rows is not None:
+        return {k: [v[i] for i in rows] for k, v in d.items()}
+    return d
+
+
+def load_row(row: int):
+    cols = ["timestamp"] + [f"bid_{i}_{f}" for i in range(LEVELS) for f in ("price", "size")] \
+        + [f"ask_{i}_{f}" for i in range(LEVELS) for f in ("price", "size")]
+    d = read(cols, rows=[row])
+    bp = np.array([d[f"bid_{i}_price"][0] for i in range(LEVELS)])
+    bs = np.array([d[f"bid_{i}_size"][0] for i in range(LEVELS)])
+    ap = np.array([d[f"ask_{i}_price"][0] for i in range(LEVELS)])
+    as_ = np.array([d[f"ask_{i}_size"][0] for i in range(LEVELS)])
+    return bp, bs, ap, as_, d["timestamp"][0]
+
+
+def chart_ladder(bp, bs, ap, as_, ts):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fs.apply(plt)
+    fig, ax = plt.subplots(figsize=(10.5, 6.6), dpi=150)
+    ax.barh(bp, bs, height=0.02, color=fs.GREEN, label="bids — 20 price levels")
+    ax.barh(ap, -as_, height=0.02, color=fs.RED, label="asks — 20 price levels")
+    ax.set_xscale("symlog", linthresh=0.01)
+    hi = max(bs.max(), as_.max())
+    ax.set_xlim(-hi * 3.2, hi * 3.2)
+    ticks = [-1, -0.1, -0.01, 0, 0.01, 0.1, 1]
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([f"{abs(t):g}" for t in ticks])
+    ax.set_xlabel("BTC resting at that price  (log scale · bids right, asks left)")
+    for i in range(LEVELS):
+        ax.annotate(f"{i}", xy=(bs[i], bp[i]), xytext=(bs[i] * 1.35, bp[i]),
+                    va="center", fontsize=6, color=fs.GREEN)
+        ax.annotate(f"{i}", xy=(-as_[i], ap[i]), xytext=(-as_[i] * 1.35, ap[i]),
+                    va="center", ha="right", fontsize=6, color=fs.RED)
+    mid = (bp[0] + ap[0]) / 2
+    ax.axhline(mid, ls=":", lw=1.1, color=fs.GREY)
+    ax.annotate(f"mid {mid:,.2f}", xy=(hi * 2.6, mid), va="bottom", ha="right",
+                fontsize=8, color=fs.GREY)
+    ax.annotate("", xy=(hi * 0.55, ap[0]), xytext=(hi * 0.55, bp[0]),
+                arrowprops=dict(arrowstyle="<->", color=fs.AMBER, lw=1.5))
+    ax.text(hi * 0.62, mid, f"  spread {ap[0]-bp[0]:.2f} USD", va="center",
+            fontsize=9, color=fs.AMBER)
+    ax.annotate(f"best bid {bp[0]:,.2f}\nlevel 0", xy=(bs[0], bp[0]),
+                xytext=(bs[0] * 2.6, bp[0] - 0.45), fontsize=8, color=fs.GREEN,
+                arrowprops=dict(arrowstyle="->", color=fs.GREEN, lw=0.9))
+    ax.annotate(f"best ask {ap[0]:,.2f}\nlevel 0", xy=(-as_[0], ap[0]),
+                xytext=(-as_[0] * 2.6, ap[0] + 0.45), ha="right", fontsize=8,
+                color=fs.RED, arrowprops=dict(arrowstyle="->", color=fs.RED, lw=0.9))
+    ax.set_ylabel("price (USD)")
+    ax.set_title(f"One book row, all 20 levels per side — row {ROW:,}, 12:00:00 UTC 2022-10-01\n"
+                 f"bar length = BTC resting at that price; the whole ladder is "
+                 f"{ap[-1]-bp[-1]:.2f} USD tall around a {mid:,.0f} USD price", fontsize=10)
+    ax.grid(axis="y", alpha=0.2)
+    ax.legend(fontsize=8, loc="lower right")
+    fig.tight_layout()
+    out = OUT / "book-ladder-20levels.png"   # superseded by docs/img/dataset-book-snapshot.png
+    fig.savefig(out)
+    plt.close(fig)
+    print("wrote", out.name)
+
+
+def chart_cumulative(bp, bs, ap, as_):
+    """The classic depth chart: BTC available within X USD of the mid."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fs.apply(plt)
+    mid = (bp[0] + ap[0]) / 2
+    fig, ax = plt.subplots(figsize=(10.0, 5.0), dpi=150)
+    # cumulative from the touch outwards
+    bcum = np.cumsum(bs)
+    acum = np.cumsum(as_)
+    ax.plot(bp - mid, bcum, color=fs.GREEN, lw=1.6, label="bids — cumulative BTC")
+    ax.plot(ap - mid, acum, color=fs.RED, lw=1.6, label="asks — cumulative BTC")
+    ax.fill_between(bp - mid, 0, bcum, color=fs.GREEN, alpha=0.12, lw=0)
+    ax.fill_between(ap - mid, 0, acum, color=fs.RED, alpha=0.12, lw=0)
+    ax.axvline(0, color=fs.GREY, ls=":", lw=1.0)
+    ax.annotate("mid", xy=(0, bcum.max() * 0.96), xytext=(0.05, bcum.max() * 0.9),
+                fontsize=9, color=fs.GREY)
+    for side, cum, px, col in (("bid", bcum, bp, fs.GREEN), ("ask", acum, ap, fs.RED)):
+        # where does the cumulative reach 1 BTC?
+        k = int(np.searchsorted(cum, 1.0))
+        if k < len(cum):
+            ax.annotate(f"1 BTC within {abs(px[k]-mid):.2f} USD", xy=(px[k]-mid, cum[k]),
+                        xytext=(px[k]-mid + (0.15 if side == "ask" else -0.15), cum[k] * 0.8),
+                        ha="left" if side == "ask" else "right", fontsize=8, color=col,
+                        arrowprops=dict(arrowstyle="->", color=col, lw=0.8))
+    ax.set_xlabel("distance from the mid (USD)")
+    ax.set_ylabel("BTC available, cumulative")
+    ax.set_title(f"The same row as a depth curve — row {ROW:,}\n"
+                 "how much resting BTC you could trade into at each price, "
+                 "summed outwards from the touch", fontsize=10)
+    ax.grid(alpha=0.2)
+    ax.legend(fontsize=8, loc="upper center")
+    fig.tight_layout()
+    out = IMG / "book-cumulative-depth.png"
+    fig.savefig(out)
+    plt.close(fig)
+    print("wrote", out.name)
+    return bcum, acum, bp, ap, mid
+
+
+def chart_heatmap(ts_all):
+    """60 s of the book: price (y) x time (x), colour = resting size (log)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    start = int(np.searchsorted(ts_all, 1664582400_000_000_000 + 12 * 3600 * 10**9))
+    rows = list(range(start, start + WINDOW))
+    cols = [f"bid_{i}_{f}" for i in range(LEVELS) for f in ("price", "size")] + \
+           [f"ask_{i}_{f}" for i in range(LEVELS) for f in ("price", "size")]
+    d = read(cols, rows=rows)
+    t0 = ts_all[start]
+    n = len(rows)
+    bp = np.array([[d[f"bid_{i}_price"][r] for i in range(LEVELS)] for r in range(n)])
+    bs = np.array([[d[f"bid_{i}_size"][r] for i in range(LEVELS)] for r in range(n)])
+    ap = np.array([[d[f"ask_{i}_price"][r] for i in range(LEVELS)] for r in range(n)])
+    as_ = np.array([[d[f"ask_{i}_size"][r] for i in range(LEVELS)] for r in range(n)])
+
+    lo, hi = np.floor(min(bp.min(), ap.min()) * 100) / 100, np.ceil(max(bp.max(), ap.max()) * 100) / 100
+    # The mid itself moves ~13 USD in this minute, so absolute prices give a
+    # mostly-empty picture. Plot price *relative to the mid*: the ladder stays
+    # around zero and you see how far from mid the resting size sits.
+    mid = (bp[:, 0] + ap[:, 0]) / 2
+    band = 2.0
+    grid = np.arange(-band, band + 0.005, 0.01)
+    mat = np.full((len(grid), n), np.nan)
+    for r in range(n):
+        for j in range(LEVELS):
+            for px, sz in ((bp[r, j], bs[r, j]), (ap[r, j], as_[r, j])):
+                k = int(round((px - mid[r] + band) / 0.01))
+                if 0 <= k < len(grid):
+                    mat[k, r] = sz
+    times = (ts_all[start:start + n] - t0) / 1e9
+
+    fig, ax = plt.subplots(figsize=(10.5, 5.6), dpi=150)
+    cmap = plt.get_cmap("viridis").copy()
+    cmap.set_bad((0.5, 0.5, 0.5, 0.0))
+    im = ax.imshow(np.log10(np.ma.masked_invalid(mat)), origin="lower", aspect="auto",
+                   extent=[times[0], times[-1], -band, band], cmap=cmap, interpolation="nearest")
+    cb = fig.colorbar(im, ax=ax, pad=0.01)
+    cb.set_label("BTC resting at that price (log10)", fontsize=8, color=fs.TEXT)
+    ax.axhline(0, color=fs.GREY, ls=":", lw=0.9)
+    ax.set_xlabel("seconds from 12:00:00 UTC")
+    ax.set_ylabel("price − mid (USD)")
+    ax.set_title("Sixty seconds of the book, seen from the mid — time on x, distance from mid on y,\n"
+                 "colour = BTC resting at that price. Empty band around 0 = the spread; "
+                 "bright rows are walls", fontsize=10)
+    fig.tight_layout()
+    out = OUT / "book-heatmap-60s.png"
+    fig.savefig(out)
+    plt.close(fig)
+    print("wrote", out.name)
+    return mat, grid, lo
+
+
+def chart_heatmap_binned(ts_all, band=2.0, binw=0.1):
+    """The 60 s heatmap again, but binned by distance from the mid.
+
+    At 0.01 USD resolution only 8 % of the grid holds a level — each row of the
+    ladder is a one-cell dot, which is why the raw picture is unreadable.
+    Grouping levels into 0.1 USD distance bins fills ~51 % of the cells and the
+    structure (a band around zero, walls that persist) becomes visible.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    start = int(np.searchsorted(ts_all, 1664582400_000_000_000 + 12 * 3600 * 10**9))
+    n = WINDOW
+    rows = list(range(start, start + n))
+    cols = [f"bid_{i}_{f}" for i in range(LEVELS) for f in ("price", "size")] + \
+           [f"ask_{i}_{f}" for i in range(LEVELS) for f in ("price", "size")]
+    d = read(cols, rows=rows)
+    t0 = ts_all[start]
+    bp = np.array([[d[f"bid_{i}_price"][r] for i in range(LEVELS)] for r in range(n)])
+    bs = np.array([[d[f"bid_{i}_size"][r] for i in range(LEVELS)] for r in range(n)])
+    ap = np.array([[d[f"ask_{i}_price"][r] for i in range(LEVELS)] for r in range(n)])
+    as_ = np.array([[d[f"ask_{i}_size"][r] for i in range(LEVELS)] for r in range(n)])
+    mid = (bp[:, 0] + ap[:, 0]) / 2
+    nb = int(round(2 * band / binw))
+    mat = np.zeros((nb, n))
+    for r in range(n):
+        for j in range(LEVELS):
+            for px, sz in ((bp[r, j], bs[r, j]), (ap[r, j], as_[r, j])):
+                k = int(np.floor((px - mid[r] + band) / binw))
+                if 0 <= k < nb:
+                    mat[k, r] += sz
+    times = (ts_all[start:start + n] - t0) / 1e9
+    edges = np.linspace(-band, band, nb + 1)
+
+    fig, ax = plt.subplots(figsize=(10.5, 4.8), dpi=150)
+    data = np.ma.masked_where(mat <= 0, np.log10(np.maximum(mat, 1e-9)))
+    cmap = plt.get_cmap("viridis").copy()
+    cmap.set_bad((0.5, 0.5, 0.5, 0.0))
+    im = ax.imshow(data, origin="lower", aspect="auto",
+                   extent=[times[0], times[-1], -band, band], cmap=cmap,
+                   interpolation="nearest", vmin=np.log10(0.001), vmax=np.log10(8))
+    cb = fig.colorbar(im, ax=ax, pad=0.01)
+    cb.set_label("BTC resting within 0.1 USD of that distance (log10)", fontsize=8, color=fs.TEXT)
+    ax.axhline(0, color=fs.GREY, ls=":", lw=0.9)
+    ax.set_xlabel("seconds from 12:00:00 UTC")
+    ax.set_ylabel("price − mid (USD)")
+    ax.set_title("The same minute, grouped by distance from the mid (0.1 USD bins)\n"
+                 "the empty band is the spread; the bright rows are resting size that "
+                 "stays put while the mid moves", fontsize=10)
+    fig.tight_layout()
+    out = OUT / "book-heatmap-60s-binned.png"
+    fig.savefig(out)
+    plt.close(fig)
+    print("wrote", out.name)
+    return mat
+
+
+def main() -> int:
+    IMG.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    bp, bs, ap, as_, ts = load_row(ROW)
+    ts_all = pq.read_table(BOOK, columns=["timestamp"]).column("timestamp").to_numpy()
+    chart_ladder(bp, bs, ap, as_, ts)
+    bcum, acum, bp2, ap2, mid = chart_cumulative(bp, bs, ap, as_)
+    chart_heatmap(ts_all)
+    chart_heatmap_binned(ts_all)
+    # numbers for the page text
+    print(f"\nrow {ROW}: mid {mid:,.2f}, spread {ap[0]-bp[0]:.2f}")
+    for label, cum, px in (("bids", bcum, bp), ("asks", acum, ap)):
+        for target in (0.5, 1.0, 2.0):
+            k = int(np.searchsorted(cum, target))
+            if k < len(cum):
+                print(f"  {label}: {target:g} BTC available within {abs(px[k]-mid):.2f} USD of mid")
+    print(f"  best ask {as_[0]:.5f} BTC vs the rung behind it {as_[1]:.5f} BTC")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,109 @@
+# MkDocs Material configuration for this notes site.
+#
+# Built by GitHub Actions on every push to main (.github/workflows/pages.yml) and
+# published to GitHub Pages. To read it locally:
+#
+#     pip install -r requirements.txt
+#     mkdocs serve              # http://127.0.0.1:8000/
+
+site_name: RL-Market-Making — exploration notes
+site_description: >-
+  Read-only exploration notes on CossonArthur/RL-Market-Making: the data, the code,
+  and what we found in it.
+# Published URL and header link — the GitHub handle is `cryans` (2026-12-15).
+site_url: https://cryans.github.io/rl-market-making-notes/
+repo_url: https://github.com/cryans/rl-market-making-notes
+repo_name: cryans/rl-market-making-notes
+edit_uri: ""            # the notes are the record; edits go through a PR, not this link
+
+docs_dir: docs
+use_directory_urls: true
+
+# NAV: generated from nav.yml by tools/export_notes_repo.py — do not edit by hand.
+nav:
+  - Start here:
+      - Overview: index.md
+      - Repository map: project/repository-map.md
+      - How to run it: project/how-to-run-it.md
+  - The data:
+      - Getting the data: project/getting-the-data.md
+      - The dataset: project/the-dataset.md
+      - The book table: project/dataset-book.md
+      - The trades table: project/dataset-trades.md
+  - Background:
+      - Market making, Stoikov, and why RL: background/market-making.md
+      - The Avellaneda–Stoikov model: background/avellaneda-stoikov.md
+      - The RL vocabulary used here: background/rl-vocabulary.md
+      - Glossary: background/glossary.md
+  - How it works:
+      - The simulator: mechanics/simulator.md
+      - Observation, action, reward: mechanics/observation-action-reward.md
+      - One decision, walked through: mechanics/one-decision.md
+      - Training and published results: mechanics/training-and-results.md
+      - Q-table forensics: mechanics/qtable-forensics.md
+  - Assessment:
+      - Findings: assessment/findings.md
+      - Reading the numbers: assessment/reading-the-numbers.md
+      - A fair comparison, actually run: assessment/a-fair-comparison.md
+      - Questions for the author: assessment/questions-for-the-author.md
+      - Open questions: assessment/open-questions.md
+      - What this assumes, and what is still open: assessment/assumptions-and-open-issues.md
+
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+  # Light and dark: the site starts from the reader's OS preference and the toggle
+  # persists the choice in localStorage. Every figure is drawn transparent with a
+  # mid-luminance palette so one image reads on both (tools/figure_style.py).
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+
+# The pages use attr_list (for `{#id}` anchors), admonitions (the note boxes),
+# tables, fenced code with languages and footnotes. NOTE: there is no math
+# extension on purpose — the pages use plain text, Unicode and fenced code for
+# formulas, never LaTeX, because this site has no math renderer.
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+# One page (Getting the data) and the README carry a Mermaid diagram of the two
+# fetched inputs. GitHub renders it in the README on its own; the site needs the
+# renderer, loaded from the CDN. Without it the diagram degrades to a readable code
+# block rather than a broken page.
+extra_javascript:
+  - https://unpkg.com/mermaid@11/dist/mermaid.min.js

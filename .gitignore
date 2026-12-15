@@ -1,0 +1,19 @@
+# The downloaded Crypto Lake sample: not ours to redistribute, and not needed to
+# read the site. `python3 tools/fetch_data.py` puts it back (315 MB).
+tools/data/
+
+# The analysed repository, fetched by `python3 tools/fetch_repo.py` (pinned at
+# 55ee16d). A third-party dependency, never committed.
+deps/
+
+# Regenerable outputs of the measurement harness and of set-aside figures.
+tools/out/
+
+# Built site.
+site/
+
+# Local build state.
+__pycache__/
+*.pyc
+tools/.mplcache/
+.mkdocs-cache/
