@@ -1,9 +1,9 @@
 # RL-Market-Making — exploration notes
 
-**A public repository by the GitHub account
-[`CossonArthur`](https://github.com/CossonArthur), which we came across on
-LinkedIn** — and an attempt to understand it. These are the notes from that
-attempt: the data it runs on, the code, and what we found in it.
+**A public repository by Arthur Cosson
+([`CossonArthur`](https://github.com/CossonArthur) on GitHub), which we came
+across on his LinkedIn page** — and an attempt to understand it. These are the
+notes from that attempt: the data it runs on, the code, and what we found in it.
 
 !!! note "What these notes are — and are not"
     **Work in progress.** They were written to show *how we approach a dataset and
@@ -16,7 +16,7 @@ attempt: the data it runs on, the code, and what we found in it.
 
 | | |
 | --- | --- |
-| Repository | `https://github.com/CossonArthur/RL-Market-Making` — a third party's public project, cloned read-only (**not** modified) |
+| Repository | `https://github.com/CossonArthur/RL-Market-Making` — Arthur Cosson's public project, cloned read-only (**not** modified) |
 | Also needs | the analysed repository itself — a dependency, fetched read-only and pinned at `55ee16d` (`python3 tools/fetch_repo.py`) |
 | What it is | A **market-making simulator**: replay one day of real Binance BTC/USDT order-book data, let a robot quote prices all day, and learn by trial and error **how far from the mid price to put its two offers** |
 | Code | ~1,800 lines of Python in 7 modules, 2 notebooks, 2 saved Q-tables |
