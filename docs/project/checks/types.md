@@ -34,8 +34,8 @@ depth = measures.depth_at_row(snap, 431744)  # DepthAtRow
 | layer | types | built by | used by |
 | --- | --- | --- | --- |
 | **row** | `Level`, `BookSnapshot`, `Trade` | `load.snapshot`, `load.trades`, `fixture` | one row at a time; the fixture |
-| **column** | `BookSeries`, `TradeSeries`, `MinuteBins` | `load.book_series`, `load.trade_series`, `measures.minute_bins` | the measures, the charts |
-| **result** | `SpreadAndMid`, `MidMoves`, `DepthAtRow`, `MinuteVolume`, `DepthCurve`, `BookCadence`, `TradeCadence` | `measures.*`, `sql_measures.*` | the pages, the tests |
+| **column** | `BookSeries`, `TradeSeries`, `MinuteBins`, `LadderSeries` | `load.book_series`, `load.trade_series`, `measures.minute_bins`, `load.ladder_series` | the measures, the charts |
+| **result** | `SpreadAndMid`, `MidMoves`, `DepthAtRow`, `LadderCoverage`, `MinuteVolume`, `DepthCurve`, `BookCadence`, `TradeCadence` | `measures.*`, `sql_measures.*` | the pages, the tests |
 
 Row types exist because one row is what you can look at — and what
 [the worked example](fixture.md) is written in. Column types exist because 863,465
@@ -125,6 +125,25 @@ Derived properties: `minutes`, `present` (which minutes have prints).
 clipped bin disagrees with the SQL, which filters them out — that disagreement was
 live in the trades chart until the chart was pointed at `minute_bins`.
 
+### `LadderSeries`
+
+The whole visible ladder per snapshot — **every** level the file carries, not the top
+*N*. `BookSeries.depth_btc` sums a few levels for one chart; this sums all of them and
+keeps the sides apart, which is what says whether the top of the book can fill a size.
+
+| field | type | parquet column |
+| --- | --- | --- |
+| `ts_ns` | `I64` | `timestamp`, sorted |
+| `mid_usd` | `F64` | `(bid_0_price + ask_0_price) / 2` |
+| `bid_total_btc` | `F64` | Σ `bid_i_size`, every level |
+| `ask_total_btc` | `F64` | Σ `ask_i_size`, every level |
+| `bid_window_usd` | `F64` | `mid − bid_19_price` |
+| `ask_window_usd` | `F64` | `ask_19_price − mid` |
+| `levels` | `int` | levels per side the file carries (20 here) |
+
+Derived properties: `thin_total_btc` (the side that runs out first), `window_usd` (the
+narrower of the two windows), `len(ladder)`.
+
 ## Result types
 
 | result | returned by | the number it carries |
@@ -132,6 +151,7 @@ live in the trades chart until the chart was pointed at `minute_bins`.
 | `SpreadAndMid` | `measures.spread_and_mid` | [the spread and the mid](spread.md) |
 | `MidMoves` | `measures.mid_moves` | [how far the mid moves](mid-moves.md) |
 | `DepthAtRow` | `measures.depth_at_row` | [the depth curve](depth.md) |
+| `LadderCoverage` | `measures.ladder_coverage` | [the shallow ladder](shallow-ladder.md) |
 | `MinuteVolume` | `measures.minute_volume` | [per-minute volume](minute-volume.md) |
 | `DepthCurve` | `measures.depth_curve` | the two curves the depth chart draws |
 | `BookCadence`, `TradeCadence` | `measures.book_cadence`, `measures.trade_cadence` | the 10 Hz grid and the vendor lags |
@@ -177,6 +197,25 @@ implementations comparable: `assert_same` checks the type first, then every fiel
 
 `bid_usd` and `ask_usd` are aligned positionally with `targets_btc`: index *i* is the
 distance to fill `targets_btc[i]`.
+
+### `LadderCoverage`
+
+A reduction of `LadderSeries`: on how many snapshots the thinner side holds less than a
+target at all — the boundary of `DepthAtRow`, which assumes the walk reaches it.
+
+| field | type |
+| --- | --- |
+| `snapshots` | `int` |
+| `levels_visible` | `int` |
+| `targets_btc` | `(float, …)` |
+| `rows_short` | `(int, …)` |
+| `pct_short` | `(float, …)` |
+| `thin_side_median_btc` | `(float, …)` |
+| `thin_side_median_all_btc` | `float` |
+| `window_median_usd` | `float` |
+
+`rows_short`, `pct_short` and `thin_side_median_btc` are aligned positionally with
+`targets_btc`.
 
 ### `MinuteVolume`
 

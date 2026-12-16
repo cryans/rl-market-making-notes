@@ -13,10 +13,11 @@ from pathlib import Path
 
 import duckdb
 
-from datastudy.schema import DepthAtRow, MidMoves, MinuteVolume, SpreadAndMid
+from datastudy.schema import DepthAtRow, LadderCoverage, MidMoves, MinuteVolume, SpreadAndMid
 
 SPREAD_REF_USD: float = 0.41
 TARGETS_BTC: tuple[float, ...] = (0.5, 1.0, 2.0)
+LEVELS = 20      # the published book table: 20 price levels per side
 
 SPREAD_SQL = """
 SELECT count(*)                                                   AS snapshots,
@@ -70,6 +71,60 @@ SELECT side,
        min(CASE WHEN cum >= {t1} THEN abs(price - (SELECT m FROM mid)) END) AS "d1",
        min(CASE WHEN cum >= {t2} THEN abs(price - (SELECT m FROM mid)) END) AS "d2"
 FROM curve GROUP BY side ORDER BY side
+"""
+
+# How much of the ladder is visible at all. Unpivot the 40 size columns back into
+# rows, sum each side per snapshot, and reduce the two sides to the one that runs out
+# first. `n` is the day, `s` is one number per snapshot, and the query answers **one
+# row per target** — the shape `measures.ladder_coverage` returns as tuples. `DEPTH_SQL`
+# assumes the answer is "enough" on the row it is given; this counts the rows where
+# it is not.
+LADDER_COVERAGE_SQL = """
+WITH u AS (UNPIVOT (SELECT row_number() OVER ()            AS rn,
+                           (bid_0_price + ask_0_price) / 2 AS mid,
+                           bid_{last}_price                AS bid_last,
+                           ask_{last}_price                AS ask_last,
+                           COLUMNS('(bid|ask)_[0-9]+_size$')
+                    FROM book)
+           ON COLUMNS('(bid|ask)_[0-9]+_size$') INTO NAME col VALUE size),
+     l AS (SELECT rn,
+                  any_value(mid)                     AS mid,
+                  any_value(bid_last)                AS bid_last,
+                  any_value(ask_last)                AS ask_last,
+                  sum(size) FILTER (col LIKE 'bid%') AS bid_total,
+                  sum(size) FILTER (col LIKE 'ask%') AS ask_total
+           FROM u GROUP BY rn),
+     s AS (SELECT least(bid_total, ask_total)           AS thin_total,
+                  least(mid - bid_last, ask_last - mid) AS window_usd
+           FROM l),
+     n AS (SELECT count(*)            AS snapshots,
+                  median(thin_total)  AS med_all,
+                  median(window_usd)  AS med_window
+           FROM s)
+SELECT CAST(g.target AS DOUBLE)                  AS target_btc,
+       count(s.thin_total)                       AS rows_short,
+       100.0 * count(s.thin_total) / n.snapshots AS pct_short,
+       median(s.thin_total)                      AS thin_side_median_btc,
+       n.snapshots                               AS snapshots,
+       n.med_all                                 AS thin_side_median_all_btc,
+       n.med_window                              AS window_median_usd
+FROM (VALUES ({t0}), ({t1}), ({t2})) AS g(target)
+CROSS JOIN n
+LEFT JOIN s ON s.thin_total < g.target
+GROUP BY g.target, n.snapshots, n.med_all, n.med_window
+ORDER BY g.target
+"""
+
+# The per-snapshot totals, in row order — the series `ladder_coverage` reduces, so
+# the two implementations can be compared element by element rather than by count.
+LADDER_TOTALS_SQL = """
+WITH u AS (UNPIVOT (SELECT row_number() OVER () AS rn,
+                           COLUMNS('(bid|ask)_[0-9]+_size$')
+                    FROM book)
+           ON COLUMNS('(bid|ask)_[0-9]+_size$') INTO NAME col VALUE size)
+SELECT sum(size) FILTER (col LIKE 'bid%') AS bid_total,
+       sum(size) FILTER (col LIKE 'ask%') AS ask_total
+FROM u GROUP BY rn ORDER BY rn
 """
 
 # The WHERE is not optional: the file carries nine rows stamped 2022-09-30
@@ -162,3 +217,38 @@ def minute_volume(con: duckdb.DuckDBPyConnection) -> MinuteVolume:
         busiest_minute=str(r["busiest_minute"]),
         fewest_prints=int(r["fewest_prints"]),
     )
+
+
+def ladder_coverage(con: duckdb.DuckDBPyConnection,
+                    targets: tuple[float, ...] = TARGETS_BTC) -> LadderCoverage:
+    """The same result type as `measures.ladder_coverage`, from the SQL.
+
+    The query returns one row per target, so the tuples are read straight off the
+    rows. A target no snapshot comes up short of has a NULL median there and `nan`
+    in the Python — both mean "no rows".
+    """
+    cur = con.execute(LADDER_COVERAGE_SQL.format(last=LEVELS - 1, t0=targets[0],
+                                                 t1=targets[1], t2=targets[2]))
+    names = [d[0] for d in cur.description]
+    rows = [dict(zip(names, r)) for r in cur.fetchall()]
+    assert rows, "no rows: the query selects one per target"
+
+    def num(value: object) -> float:
+        return float("nan") if value is None else float(value)  # type: ignore[arg-type]
+
+    return LadderCoverage(
+        snapshots=int(rows[0]["snapshots"]),
+        levels_visible=LEVELS,
+        targets_btc=tuple(targets),
+        rows_short=tuple(int(r["rows_short"]) for r in rows),
+        pct_short=tuple(num(r["pct_short"]) for r in rows),
+        thin_side_median_btc=tuple(num(r["thin_side_median_btc"]) for r in rows),
+        thin_side_median_all_btc=num(rows[0]["thin_side_median_all_btc"]),
+        window_median_usd=num(rows[0]["window_median_usd"]),
+    )
+
+
+def ladder_totals(con: duckdb.DuckDBPyConnection) -> tuple[list[float], list[float]]:
+    """Per-snapshot totals in row order — the series, for comparing to the numpy."""
+    rows = con.execute(LADDER_TOTALS_SQL).fetchall()
+    return ([float(r[0]) for r in rows], [float(r[1]) for r in rows])

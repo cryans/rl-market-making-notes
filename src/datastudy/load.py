@@ -18,7 +18,8 @@ from typing import Any
 import numpy as np
 import pyarrow.parquet as pq
 
-from datastudy.schema import (BookSeries, BookSnapshot, Level, Trade, TradeSeries)
+from datastudy.schema import (BookSeries, BookSnapshot, LadderSeries, Level, Trade,
+                              TradeSeries)
 
 DROP_LEVEL_RE = re.compile(r"^(bid|ask)_(\d+)_(price|size)$")
 
@@ -59,6 +60,41 @@ def book_series(path: Path, depth_levels: int = 5) -> BookSeries:
                       bid_usd=bid, ask_usd=ask, depth_btc=depth)
 
 
+def ladder_series(path: Path) -> LadderSeries:
+    """Every level of every snapshot: each side's total resting size, and how far
+    from the mid the furthest visible level sits.
+
+    `book_series` sums the top `depth_levels` for one chart. This sums **all** the
+    levels the file carries, which is what says whether the top of the book can fill
+    a size at all. Sorted by `timestamp`, like `book_series`.
+    """
+    schema = pq.ParquetFile(path).schema_arrow.names
+    levels = _level_count(schema)
+    last = levels - 1
+
+    cols = (["timestamp", "bid_0_price", "ask_0_price",
+             f"bid_{last}_price", f"ask_{last}_price"]
+            + [f"bid_{i}_size" for i in range(levels)]
+            + [f"ask_{i}_size" for i in range(levels)])
+    got = _read(path, cols)
+    ts, bid0, ask0, bid_last, ask_last = got[:5]
+    bid_sizes, ask_sizes = got[5:5 + levels], got[5 + levels:]
+
+    order = np.argsort(ts, kind="stable")
+    ts, bid0, ask0, bid_last, ask_last = (a[order] for a in (ts, bid0, ask0, bid_last, ask_last))
+    mid = (bid0 + ask0) / 2.0
+
+    return LadderSeries(
+        ts_ns=ts,
+        mid_usd=mid,
+        bid_total_btc=sum(s[order] for s in bid_sizes),
+        ask_total_btc=sum(s[order] for s in ask_sizes),
+        bid_window_usd=mid - bid_last,
+        ask_window_usd=ask_last - mid,
+        levels=levels,
+    )
+
+
 def trade_series(path: Path, with_side: bool = False) -> TradeSeries:
     """The `trades` table as columns, in file order."""
     cols = ["timestamp", "receipt_timestamp", "amount", "price"]
@@ -96,6 +132,17 @@ def snapshot(path: Path, row: int) -> BookSnapshot:
                         receipt_ts_ns=int(r["receipt_timestamp"]),
                         sequence_number=int(r["sequence_number"]),
                         bids=side("bid"), asks=side("ask"))
+
+
+def row(path: Path, index: int) -> dict[str, Any]:
+    """One row of a table as a plain dict — every column, in file order.
+
+    For quoting a row as it is, rather than as a type: `snapshot()` drops the column
+    names and the level pairing, which is right for the measures and wrong for
+    [the rows page](../../docs/project/rows.md). Reads only the row group the row
+    lives in.
+    """
+    return _read_row(path, index, pq.ParquetFile(path).schema_arrow.names)
 
 
 def _read_row(path: Path, row: int, names: list[str]) -> dict[str, Any]:

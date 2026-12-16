@@ -18,11 +18,13 @@ hidden by rounding. The pages round.
 """
 from __future__ import annotations
 
+from statistics import median
+
 import numpy as np
 
 from datastudy.schema import (BookCadence, BookSeries, BookSnapshot, DepthAtRow, DepthCurve,
-                    DepthCurveSide, MidMoves, MinuteBins, MinuteVolume, SpreadAndMid,
-                    TradeCadence, TradeSeries)
+                    DepthCurveSide, LadderCoverage, LadderSeries, MidMoves, MinuteBins,
+                    MinuteVolume, SpreadAndMid, TradeCadence, TradeSeries)
 
 DAY_START_NS: int = 1664582400000000000      # 2022-10-01 00:00:00 UTC
 DAY_END_NS: int = 1664668800000000000        # 2022-10-02 00:00:00 UTC
@@ -127,6 +129,10 @@ def depth_at_row(snapshot: BookSnapshot, row: int = 0,
     This is the **step** definition: the distance to the first price level at which
     the cumulative resting size reaches the target. Linear interpolation between
     levels gives a different — and wrong — answer for a book you walk, not average.
+
+    The walk assumes the target is reachable: if the whole visible ladder holds less
+    than the target, `searchsorted` returns one past the last level and the index
+    below raises `IndexError`. `ladder_coverage` counts the rows where that happens.
     """
     curve = depth_curve(snapshot, row)
 
@@ -136,6 +142,45 @@ def depth_at_row(snapshot: BookSnapshot, row: int = 0,
 
     return DepthAtRow(row=row, mid_usd=curve.mid_usd, targets_btc=tuple(targets),
                       bid_usd=distances(curve.bid), ask_usd=distances(curve.ask))
+
+
+def ladder_coverage(ladder: LadderSeries,
+                    targets: tuple[float, ...] = TARGETS_BTC) -> LadderCoverage:
+    """How often the visible ladder cannot fill a target at all.
+
+    `depth_at_row` walks the levels the file carries and assumes the walk reaches
+    the target. It does not always: the top 20 levels hold less than 2 BTC on one
+    side in 9 % of the snapshots. The thin side is the side that runs out first, so a
+    snapshot is one number — `min(bid_total_btc, ask_total_btc)` — and a target is
+    *short* when that number is below it.
+
+    Three numbers per target and nothing clever: how many snapshots are short, what
+    share of the day that is, and what the thin side holds on those rows.
+    `sql_measures.ladder_coverage` groups by target to produce the same three.
+    """
+    thin = ladder.thin_total_btc.tolist()
+    snapshots = len(thin)
+
+    def median_of(values: list[float]) -> float:
+        return median(values) if values else float("nan")
+
+    rows = []
+    for target in targets:
+        short = [btc for btc in thin if btc < target]
+        rows.append((len(short),
+                     100.0 * len(short) / snapshots if snapshots else float("nan"),
+                     median_of(short)))
+
+    return LadderCoverage(
+        snapshots=snapshots,
+        levels_visible=int(ladder.levels),
+        targets_btc=tuple(targets),
+        rows_short=tuple(r[0] for r in rows),
+        pct_short=tuple(r[1] for r in rows),
+        thin_side_median_btc=tuple(r[2] for r in rows),
+        thin_side_median_all_btc=median_of(thin),
+        window_median_usd=median_of(ladder.window_usd.tolist()),
+    )
 
 
 def minute_volume(bins: MinuteBins) -> MinuteVolume:

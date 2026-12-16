@@ -155,6 +155,41 @@ class TradeSeries:
 
 
 @dataclass(frozen=True, slots=True)
+class LadderSeries:
+    """The whole visible ladder per snapshot — **every** level the file carries.
+
+    `BookSeries.depth_btc` sums the top few levels for one chart. This sums all of
+    them and keeps the two sides apart, which is what says whether the top of the
+    book can fill a given size at all — the question `depth_at_row` assumes the
+    answer to.
+
+    `bid_window_usd` and `ask_window_usd` are how far the furthest visible level sits
+    from the mid: the width of the window the file shows.
+    """
+
+    ts_ns: I64
+    mid_usd: F64
+    bid_total_btc: F64               # sum of every visible bid level
+    ask_total_btc: F64
+    bid_window_usd: F64              # mid -> furthest visible bid
+    ask_window_usd: F64
+    levels: int                      # levels per side the file carries
+
+    def __len__(self) -> int:
+        return int(self.ts_ns.size)
+
+    @property
+    def thin_total_btc(self) -> F64:
+        """The side that runs out first, per snapshot."""
+        return np.minimum(self.bid_total_btc, self.ask_total_btc)
+
+    @property
+    def window_usd(self) -> F64:
+        """The narrower of the two windows, per snapshot."""
+        return np.minimum(self.bid_window_usd, self.ask_window_usd)
+
+
+@dataclass(frozen=True, slots=True)
 class MinuteBins:
     """The tape in one-minute bins of a single UTC day.
 
@@ -240,6 +275,26 @@ class DepthAtRow:
     targets_btc: tuple[float, ...]
     bid_usd: tuple[float, ...]
     ask_usd: tuple[float, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class LadderCoverage:
+    """What the visible levels can fill, and what they cannot (`ladder_coverage`).
+
+    A reduction of `LadderSeries`: on how many snapshots the thinner side of the
+    book holds less than a target at all. `rows_short` and `pct_short` are aligned
+    positionally with `targets_btc`, as are `thin_side_median_btc` — what that side
+    does hold, over the rows that come up short.
+    """
+
+    snapshots: int
+    levels_visible: int              # levels per side the file carries
+    targets_btc: tuple[float, ...]
+    rows_short: tuple[int, ...]      # the walk runs off the end of the ladder
+    pct_short: tuple[float, ...]
+    thin_side_median_btc: tuple[float, ...]
+    thin_side_median_all_btc: float  # the thinner side over every snapshot
+    window_median_usd: float         # mid to the furthest visible level
 
 
 @dataclass(frozen=True, slots=True)

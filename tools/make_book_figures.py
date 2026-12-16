@@ -145,6 +145,66 @@ def chart_cumulative(c):
     return c
 
 
+def _stairs(dist, cum):
+    """The ladder as a step function: size lands *at* a level and stays until the next."""
+    xs = np.repeat(dist, 2)
+    ys = np.concatenate(([0.0], np.repeat(cum[:-1], 2), [cum[-1]]))
+    return xs, ys
+
+
+def chart_walk_step(c, d):
+    """The walk as a staircase — cumulative BTC against distance from the mid.
+
+    Everything is read off `measures.depth_curve` and `measures.depth_at_row`: the
+    dots are the levels the walk lands on, and the six numbers in the box are the
+    distances the page publishes.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fs.apply(plt)
+    fig, ax = plt.subplots(figsize=(10.0, 5.2), dpi=150)
+
+    for side, sign, col in ((c.bid, -1.0, fs.GREEN), (c.ask, +1.0, fs.RED)):
+        xs, ys = _stairs(sign * side.dist_usd, side.cum_btc)
+        ax.plot(xs, ys, color=col, lw=1.5)
+        for target in d.targets_btc:
+            k = int(np.searchsorted(side.cum_btc, target))
+            if k >= side.cum_btc.size:
+                continue
+            x, y = sign * side.dist_usd[k], side.cum_btc[k]
+            ax.plot([x, x], [0, y], color=col, lw=0.7, ls=":")
+            ax.plot([x], [y], marker="o", ms=4.5, color=col)
+            ax.annotate("", xy=(sign * side.dist_usd[k], target), xytext=(0, target),
+                        arrowprops=dict(arrowstyle="->", color=col, lw=0.9, alpha=0.75))
+
+    for target in d.targets_btc:
+        ax.axhline(target, ls="--", lw=1.0, color=fs.AMBER, alpha=0.8)
+        ax.annotate(f"{target:g} BTC", xy=(0.985, target), xycoords=("axes fraction", "data"),
+                    ha="right", va="bottom", fontsize=7.5, color=fs.AMBER)
+
+    ax.axvline(0, color=fs.GREY, ls=":", lw=1.0)
+    box = ("walk answers, USD from the mid\n"
+           f"  bids  0.5 → {d.bid_usd[0]:.2f}   1.0 → {d.bid_usd[1]:.2f}   2.0 → {d.bid_usd[2]:.2f}\n"
+           f"  asks  0.5 → {d.ask_usd[0]:.2f}   1.0 → {d.ask_usd[1]:.2f}   2.0 → {d.ask_usd[2]:.2f}")
+    ax.annotate(box, xy=(0.5, 0.97), xycoords="axes fraction", ha="center", va="top",
+                fontsize=8, color=fs.TEXT, family="monospace")
+
+    ax.set_xlim(-2.7, 2.5)
+    ax.set_ylim(0, 7.2)
+    ax.set_xlabel("distance from the mid (USD) — bids left, asks right")
+    ax.set_ylabel("BTC available, cumulative")
+    ax.set_title(f"The walk is a step — row {c.row:,}, both sides\n"
+                 "dot = the level whose cumulative size reaches the target; "
+                 "arrow = that target, read off the ladder", fontsize=9.5, color=fs.TEXT)
+    ax.grid(alpha=0.2)
+    fig.tight_layout()
+    out = IMG / "depth-walk-step.png"
+    fig.savefig(out)
+    plt.close(fig)
+    print("wrote", out.name)
+
+
 def chart_heatmap(ts_all):
     """60 s of the book: price (y) x time (x), colour = resting size (log)."""
     import matplotlib
@@ -265,11 +325,12 @@ def main() -> int:
     ts_all = load.book_series(BOOK).ts_ns
     chart_ladder(bp, bs, ap, as_, ts)
     chart_cumulative(c)
+    d = measures.depth_at_row(snap, ROW)
+    chart_walk_step(c, d)
     chart_heatmap(ts_all)
     chart_heatmap_binned(ts_all)
     # numbers for the page text — from the measure, not recomputed here
     print(f"\nrow {ROW}: mid {c.mid_usd:,.2f}, spread {c.spread_usd:.2f}")
-    d = measures.depth_at_row(snap, ROW)
     for label, distances in (("bids", d.bid_usd), ("asks", d.ask_usd)):
         for target, dist in zip(d.targets_btc, distances):
             print(f"  {label}: {target:g} BTC available within {dist:.2f} USD of mid")

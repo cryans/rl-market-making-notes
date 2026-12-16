@@ -177,6 +177,13 @@ detail.
 lag runs 629 → 62 ms. Only **64 of 863,465 rows** exceed 30 ms. Any statistic quoted
 from the head of the file is an outlier, and it looks completely plausible.
 
+**The ladder is 20 levels wide, and sometimes that is not enough.** A snapshot shows
+the top 20 levels per side: a median **1.65 USD** from the mid (0.85 bps), holding a
+median **3.77 BTC** on the thinner side. On **9.2 % of the day** that is less than
+2 BTC, so the walk measure 3 makes has no answer there — the target is outside the
+window, not beyond the market. Counted, with the rows:
+[the shallow ladder](project/checks/shallow-ladder.md).
+
 **Nine rows are stamped before the day.** They sit at `2022-09-30 23:59:59.989` —
 the partition is cut on a slightly different clock than `timestamp`. Bin the day to
 the minute without handling them and you get a minute that does not exist; do it in
@@ -220,12 +227,12 @@ something:
 - the day's statistics, the depth curve and the mid-move table come from one pass
   each over the two parquet files; the scripts print the numbers they plot
   (`tools/make_dataset_figures.py`, `make_book_figures.py`,
-  `make_trades_figures.py`);
+  `make_trades_figures.py`, `make_ladder_figures.py`);
 - the four measures are implemented twice — numpy and DuckDB — and the two are
   asserted against each other and against a hand-computed fixture of five snapshots
   and six trades, committed as CSV
   ([the worked example](project/checks/fixture.md), `uv run pytest`,
-  22 tests, [the four measures](project/checks/index.md));
+  29 tests, [the four measures](project/checks/index.md));
 - the calculation is typed: `src/datastudy/schema.py` defines the row, column and result
   types ([the types](project/checks/types.md)), `src/datastudy/load.py` is the only module
   that reads parquet, and `src/datastudy/measures.py` is pure functions over those types
@@ -246,6 +253,7 @@ walk-forward split; no model of any kind. This is a study of one day of one file
 
 ## Current state
 
-- **These notes:** 9 pages in 3 navigation groups, 5 charts, built from `docs/` with
-  `mkdocs build --strict`, and 22 tests passing (`uv run pytest`).
+- **These notes:** 13 pages in 3 navigation groups, 8 charts, built from `docs/` with
+  `mkdocs build --strict`, and 29 tests passing (`uv run pytest`; 19 with 10 skips
+  before the sample is fetched).
 - Two days of work, one dataset, no model.

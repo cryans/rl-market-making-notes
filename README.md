@@ -43,6 +43,7 @@ The calculation is a package so the tests and the scripts import it as one
 - **[The trades table](docs/project/dataset-trades.md)** — the day as the tape saw it, and the code that reproduces it
 - **[The four measures, checked](docs/project/checks/index.md)** — each measure in Python and in SQL, with the test that says they agree
 - **[The worked example](docs/project/checks/fixture.md)** — five rows in a CSV you can check in Excel
+- **[The shallow ladder](docs/project/checks/shallow-ladder.md)** — the 9.2 % of snapshots where the top 20 levels cannot fill 2 BTC
 
 ## The data, in four lines
 
@@ -77,7 +78,7 @@ reads it; `uv.lock` is committed.
 uv sync                                    # .venv from uv.lock
 uv run python tools/fetch_data.py          # the day's data, 315 MB
 uv run python tools/make_trades_figures.py # the trades page's chart
-uv run pytest                              # 22 tests: Python vs SQL vs hand-computed
+uv run pytest                              # 29 tests: Python vs SQL vs hand-computed
 uv run mypy tools                          # the calculation is typed
 uv run python -m datastudy.fixture --csv /tmp  # the 5-row worked example as CSV
 uv run python tools/check_contrast.py      # the figure palette, measured
@@ -102,7 +103,7 @@ uv run mkdocs build --strict      # HTML into site/
 ```
 
 Checked by GitHub Actions on every push to `main` (`.github/workflows/ci.yml`): the
-type-check, the 22 tests and a strict docs build. **Nothing is published** — the
+type-check, the 29 tests and a strict docs build. **Nothing is published** — the
 notes are read in the repository under [`docs/`](docs/index.md), and
 `mkdocs build --strict` stays in CI so a broken relative link, a missing image or a
 page left out of the nav cannot land on `main`.

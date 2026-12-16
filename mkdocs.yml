@@ -28,6 +28,7 @@ nav:
       - The dataset: project/dataset.md
       - The book table: project/dataset-book.md
       - The trades table: project/dataset-trades.md
+      - The rows: project/rows.md
   - Checks:
       - The four measures, checked: project/checks/index.md
       - The worked example (1 sheet): project/checks/fixture.md
@@ -36,6 +37,7 @@ nav:
       - 2. How far the mid moves: project/checks/mid-moves.md
       - 3. The depth curve: project/checks/depth.md
       - 4. Per-minute volume: project/checks/minute-volume.md
+      - 5. The shallow ladder: project/checks/shallow-ladder.md
 
 theme:
   name: material

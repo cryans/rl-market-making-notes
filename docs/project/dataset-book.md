@@ -93,7 +93,13 @@ here, 0.41 USD at the day's median.
 It is three lines of numpy once you have a row, and you can draw it for any row of
 the day: [Draw the depth curve yourself](#draw-the-depth-curve-yourself).
 
+Row 431,744 is a deep one; the 20-level window is not always enough to answer a 2 BTC
+question, and on **9.2 % of the day** the ladder ends before the target does —
+[the shallow ladder](checks/shallow-ladder.md).
+
 ## One row, field by field
+
+The same row is on [the rows](rows.md) page as a raw CSV line.
 
 All **83 columns** of row 431,744, as the file has them: three bookkeeping fields, then the 20 levels per side named `bid_0_price`, `bid_0_size` … `bid_19_price`, `bid_19_size` and `ask_0_price` … `ask_19_size`.
 

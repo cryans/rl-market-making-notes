@@ -84,3 +84,8 @@ p90 **0.92**, p99 **1.082**, worst **1.10**, and **2 of 4** above 0.41 (50.0 %).
   those hand-computed numbers
 - `test_python_and_sql_agree_on_the_real_sample[1|10|60]` — the two implementations
   against each other at all three horizons
+
+The asof is also spelled out in four spreadsheet cells in
+[the worked example](fixture.md) — `MATCH` for the last snapshot at or before the
+target, plus one step, which is the same thing `searchsorted(side="left")` and the
+`ASOF JOIN` do.

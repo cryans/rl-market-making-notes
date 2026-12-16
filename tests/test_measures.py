@@ -20,9 +20,14 @@ Four questions, four kinds of test:
 """
 from __future__ import annotations
 
+import csv
 import dataclasses
+import io
+import math
+import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from datastudy import fixture as F
@@ -30,8 +35,9 @@ from datastudy import load
 from datastudy import measures as M
 from datastudy import sql_measures as S
 from datastudy.measures import DAY_START_NS  # noqa: F401  (the fixture's day)
-from datastudy.schema import (BookCadence, BookSeries, DepthAtRow, MidMoves,
-                              MinuteVolume, SpreadAndMid, TradeCadence, TradeSeries)
+from datastudy.schema import (BookCadence, BookSeries, DepthAtRow, LadderSeries,
+                              MidMoves, MinuteVolume, SpreadAndMid, TradeCadence,
+                              TradeSeries)
 
 # the tests live in tests/; the code they test lives in tools/, which
 # [tool.pytest.ini_options] pythonpath puts on sys.path
@@ -96,6 +102,12 @@ def con(fixture_files):
 
 
 @pytest.fixture(scope="module")
+def ladder(fixture_files) -> LadderSeries:
+    """The fixture's own ladder: three levels a side, never short of a target."""
+    return load.ladder_series(fixture_files[0])
+
+
+@pytest.fixture(scope="module")
 def real_book():
     if not have_real:
         pytest.skip("run tools/fetch_data.py first")
@@ -114,6 +126,13 @@ def real_con():
     if not have_real:
         pytest.skip("run tools/fetch_data.py first")
     return S.connect(REAL_BOOK, REAL_TRADES)
+
+
+@pytest.fixture(scope="module")
+def real_ladder() -> LadderSeries:
+    if not have_real:
+        pytest.skip("run tools/fetch_data.py first")
+    return load.ladder_series(REAL_BOOK)
 
 
 # ------------------------------------------ 1. are the answers correct?
@@ -158,8 +177,8 @@ def test_the_fixture_loader_returns_the_same_row_as_the_literal(fixture_files):
 
 
 def test_pre_day_rows_are_excluded(trades):
-    """The fixture's 23:59:59.989 row is 9 BTC. If it leaked into the bins the
-    maximum would be 10.0 BTC and there would be three minutes."""
+    """The fixture's 23:59:59.989 row is 9 BTC. Leaked into the bins as a minute of
+    its own it would make three minutes and a 9.0 BTC maximum."""
     bins = M.minute_bins(trades)
     assert int(bins.in_day.sum()) == len(trades) - 1
     v = M.minute_volume(bins)
@@ -191,6 +210,134 @@ def test_python_and_sql_agree_on_the_real_depth_row(real_con):
 
 
 # ------------------------------------- 3. are the published numbers still true?
+
+@needs_real
+def test_the_shallow_ladder_the_page_quotes(real_ladder):
+    """Integration: every number on the shallow-ladder page, on the real sample.
+
+    Needs tools/fetch_data.py. Move one of these numbers and the page is wrong.
+    """
+    c = M.ladder_coverage(real_ladder)
+    assert c.snapshots == 863465
+    assert c.levels_visible == 20
+    assert c.targets_btc == (0.5, 1.0, 2.0)
+    assert c.rows_short == (2951, 18457, 79510)
+    assert tuple(round(x, 2) for x in c.pct_short) == (0.34, 2.14, 9.21)
+    assert tuple(round(x, 2) for x in c.thin_side_median_btc) == (0.40, 0.74, 1.47)
+    assert round(c.thin_side_median_all_btc, 2) == 3.77
+    assert round(c.window_median_usd, 2) == 1.65
+
+    # the worked rows: 22 is the first snapshot short of 2 BTC
+    thin = real_ladder.thin_total_btc
+    assert int(np.argmax(thin < 2.0)) == 22
+    assert round(float(thin[22]), 3) == 1.597
+    assert round(float(real_ladder.ask_total_btc[22]), 3) == 1.597
+    assert round(float(real_ladder.bid_total_btc[22]), 3) == 5.116
+    # and the published depth row is covered on both sides
+    assert float(thin[431744]) > 2.0
+    assert round(float(real_ladder.bid_total_btc[431744]), 2) == 6.54
+    assert round(float(real_ladder.ask_total_btc[431744]), 2) == 4.57
+
+
+@needs_real
+def test_the_rows_page_is_what_the_files_say():
+    """Integration: every block on `docs/project/rows.md` is the row in the parquet.
+
+    The page quotes rows verbatim — header and one CSV line, every column. If a
+    regeneration is stale or a row index drifts, the numbers behind the pages stop
+    being the numbers in the files, and this is the test that says so.
+    """
+    page = (ROOT / "docs" / "project" / "rows.md").read_text(encoding="utf-8")
+    headings = re.findall(r"^## (book|trades) row ([\d,]+)", page, re.M)
+    blocks = re.findall(r"```csv\n(.*?)\n```", page, re.S)
+    assert len(headings) == len(blocks) >= 3
+
+    for (table, index), block in zip(headings, blocks):
+        path = REAL_BOOK if table == "book" else REAL_TRADES
+        truth = load.row(path, int(index.replace(",", "")))
+        header, values = list(csv.reader(io.StringIO(block)))[:2]
+        assert header == list(truth), f"{table} row {index}: columns differ from the file"
+        assert len(values) == len(header)
+        for key, value in zip(header, values):
+            want = truth[key]
+            assert value == (str(want) if isinstance(want, int) else repr(want)), \
+                f"{table} row {index} {key}: {value!r} != {want!r}"
+
+
+@needs_real
+def test_the_sweep_the_page_walks_through():
+    """Integration: row 508,616 — buying 1 BTC off the asks, level by level.
+
+    Three rungs: 0.68681 BTC at 0.24 USD from the mid, a rung holding 0.00057 BTC at
+    0.47, and 0.31262 of the 1.31262 BTC resting at 0.50, which is where the order
+    finishes — and the distance the measure reports.
+    """
+    snap = load.snapshot(REAL_BOOK, 508616)
+    curve = M.depth_curve(snap, 508616)
+    d = M.depth_at_row(snap, 508616)
+
+    assert d.mid_usd == pytest.approx(19319.23, abs=1e-9)
+    assert tuple(round(x, 2) for x in d.ask_usd) == (0.24, 0.50, 0.50)
+    assert tuple(round(x, 2) for x in d.bid_usd) == (0.58, 0.94, 1.09)
+
+    # the three rungs the 1 BTC order takes
+    assert [round(float(x), 2) for x in curve.ask.dist_usd[:3]] == [0.24, 0.47, 0.50]
+    assert round(float(curve.ask.size_btc[0]), 5) == 0.68681
+    assert round(float(curve.ask.size_btc[1]), 5) == 0.00057
+    assert round(float(curve.ask.cum_btc[1]), 5) == 0.68738
+    assert round(1.0 - float(curve.ask.cum_btc[1]), 5) == 0.31262        # left to fill
+    assert round(float(curve.ask.size_btc[2]) - 0.31262, 5) == 1.00000   # left resting
+
+    # the whole of level 2 is exactly 2 BTC, so 1 and 2 BTC answer the same 0.50 USD
+    assert round(float(curve.ask.cum_btc[2]), 5) == 2.00000
+    assert round(float(curve.ask.dist_usd[3]), 2) == 0.56     # where a bigger order goes
+
+    # what the order costs: distance against size taken is the cash above the mid,
+    # and the mid added back is the money — 19,319.5514 USD for 1 BTC
+    taken = [0.68681, 0.00057, 0.31262]
+    above_mid = sum(n * float(curve.ask.dist_usd[j]) for j, n in enumerate(taken))
+    cost = sum(n * float(curve.ask.price_usd[j]) for j, n in enumerate(taken))
+    assert round(above_mid, 7) == 0.3214123
+    assert round(cost, 4) == 19319.5514
+    running, spent = [], 0.0
+    for j, n in enumerate(taken):
+        spent += n * float(curve.ask.price_usd[j])
+        running.append(round(spent, 4))
+    assert running == [13268.8052, 13279.8174, 19319.5514]     # the table's last column
+    assert [round(n * float(curve.ask.price_usd[j]), 4) for j, n in enumerate(taken)] == \
+        [13268.8052, 11.0122, 6039.7340]
+    assert round(cost - d.mid_usd, 7) == round(above_mid, 7)     # the two ways agree
+    assert round(above_mid / 1.0 / d.mid_usd * 1e4, 2) == 0.17    # bps above the mid
+    # the quoted spread of that row, and the three ways of stating the cost
+    assert round(snap.spread_usd, 2) == 0.48
+    assert round(2 * above_mid, 4) == 0.6428                      # "effective spread"
+    assert round(above_mid - 0.24, 4) == 0.0814                   # beyond the half-spread
+    assert round(100 * (above_mid / 0.24 - 1), 0) == 34          # % more than a small order
+    assert round(100 * 0.31262, 0) == 31                          # size share of the last rung
+    assert round(100 * 0.1563100 / above_mid, 0) == 49            # its share of the cost
+    assert round(float(curve.ask.dist_usd[0]), 2) == 0.24         # of which: the spread
+    assert round(above_mid - float(curve.ask.dist_usd[0]), 2) == 0.08   # and the walk
+
+    # the bid side is 0.00161 BTC short of 2 BTC one rung earlier, so it answers 1.09
+    assert round(float(curve.bid.cum_btc[7]), 5) == 1.99839
+    assert round(2.0 - float(curve.bid.cum_btc[7]), 5) == 0.00161
+    assert round(float(curve.bid.dist_usd[8]), 2) == 1.09
+
+
+@needs_real
+def test_ladder_coverage_python_and_sql_agree(real_ladder, real_con):
+    """Integration: the same LadderCoverage from both implementations.
+
+    `assert_same` checks the type first — so the two must return the same shape —
+    then every field. The totals are compared element by element as well, which is
+    what pins the two queries to the same rows.
+    """
+    assert_same(M.ladder_coverage(real_ladder), S.ladder_coverage(real_con))
+    sql_bid, sql_ask = S.ladder_totals(real_con)
+    assert len(sql_bid) == len(real_ladder)
+    assert np.allclose(sql_bid, real_ladder.bid_total_btc, rtol=1e-12, atol=0)
+    assert np.allclose(sql_ask, real_ladder.ask_total_btc, rtol=1e-12, atol=0)
+
 
 @needs_real
 def test_real_sample_headlines(real_book, real_trades):
@@ -259,6 +406,68 @@ def test_the_cadence_the_pages_quote(real_book, real_trades):
 
 # ------------- 4. are the results typed, and is the calculation separated?
 
+# ------------------------- 5. the shallow ladder — unit (no data), then integration
+
+def ladder_of(bid_totals, ask_totals, windows, levels: int = 20) -> LadderSeries:
+    """A `LadderSeries` from literals — the unit tests need no file at all."""
+    n = len(bid_totals)
+    return LadderSeries(
+        ts_ns=np.arange(n, dtype=np.int64),
+        mid_usd=np.full(n, 100.0),
+        bid_total_btc=np.array(bid_totals, dtype=float),
+        ask_total_btc=np.array(ask_totals, dtype=float),
+        bid_window_usd=np.array(windows, dtype=float),
+        ask_window_usd=np.array(windows, dtype=float),
+        levels=levels,
+    )
+
+
+def test_ladder_coverage_is_one_entry_per_target():
+    """The Python reduction, on six snapshots whose answers fit on this line.
+
+    Thin side per snapshot = min(bid, ask) = 2.5, 5.0, 1.5, 1.2, 0.3, 2.0 — snapshot
+    2 runs out on the bid side and snapshot 3 on the ask side, so both sides count.
+    Targets 0.1, 0.5, 1.0, 2.0 give 0, 1, 1 and 3 short snapshots.
+    """
+    lad = ladder_of(bid_totals=[6.0, 5.0, 1.5, 4.0, 0.3, 2.0],
+                    ask_totals=[2.5, 5.0, 3.0, 1.2, 2.0, 2.0],
+                    windows=[1.0, 2.0, 0.5, 1.5, 0.25, 3.0], levels=20)
+
+    cov = M.ladder_coverage(lad, targets=(0.1, 0.5, 1.0, 2.0))
+
+    assert cov.snapshots == 6
+    assert cov.levels_visible == 20
+    assert cov.targets_btc == (0.1, 0.5, 1.0, 2.0)
+
+    # one entry per target, all four fields aligned with targets_btc
+    assert cov.rows_short == (0, 1, 1, 3)
+    assert cov.pct_short == pytest.approx((0.0, 100 / 6, 100 / 6, 50.0), abs=1e-12)
+    assert cov.thin_side_median_btc[1] == pytest.approx(0.3, abs=1e-12)
+    assert cov.thin_side_median_btc[2] == pytest.approx(0.3, abs=1e-12)
+    assert cov.thin_side_median_btc[3] == pytest.approx(1.2, abs=1e-12)
+    # a target nothing comes up short of has no median to report: nan, not a crash
+    assert math.isnan(cov.thin_side_median_btc[0])
+    assert len({len(cov.rows_short), len(cov.pct_short),
+                len(cov.thin_side_median_btc), len(cov.targets_btc)}) == 1
+
+    # the whole day: thin side sorted 0.3, 1.2, 1.5, 2.0, 2.5, 5.0 -> 1.75
+    assert cov.thin_side_median_all_btc == pytest.approx(1.75, abs=1e-12)
+    assert cov.window_median_usd == pytest.approx(1.25, abs=1e-12)
+
+def test_ladder_coverage_on_the_fixture_is_never_short(ladder):
+    """The fixture cannot exercise the shallow ladder: its thinnest row holds
+    exactly 2.0 BTC, so every walk lands on the last rung instead of past it."""
+    assert ladder.levels == F.LEVELS
+    c = M.ladder_coverage(ladder)
+    assert c.snapshots == len(F.BOOK_ROWS)
+    assert c.levels_visible == F.LEVELS
+    assert c.rows_short == (0, 0, 0)
+    assert c.pct_short == (0.0, 0.0, 0.0)
+    assert all(x != x for x in c.thin_side_median_btc)   # nan: no short rows
+    assert c.thin_side_median_all_btc == pytest.approx(2.5, abs=1e-12)
+    assert c.window_median_usd == pytest.approx(0.40, abs=1e-12)
+
+
 def test_results_are_the_declared_types(book, trades, snapshot):
     """Nothing returns a dict or a bare array."""
     assert isinstance(M.spread_and_mid(book), SpreadAndMid)
@@ -280,14 +489,13 @@ def test_measures_are_reductions_of_the_series(book, trades, snapshot):
     assert vol.n_minutes == int(bins.present.sum())
 
     # the depth measure reads the same cumulative curve the chart plots
-    import numpy as np
     for target, dist in zip(got.targets_btc, got.bid_usd):
         k = int(np.searchsorted(curve.bid.cum_btc, target))
         assert dist == pytest.approx(float(curve.bid.dist_usd[k]), rel=1e-12)
 
 
 FIGURE_SCRIPTS = ["make_dataset_figures.py", "make_book_figures.py",
-                  "make_trades_figures.py"]
+                  "make_trades_figures.py", "make_ladder_figures.py"]
 
 
 @pytest.mark.parametrize("name", FIGURE_SCRIPTS)
