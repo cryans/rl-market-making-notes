@@ -4,9 +4,13 @@
 
 Read-only exploration notes on
 [`CossonArthur/RL-Market-Making`](https://github.com/CossonArthur/RL-Market-Making),
-a tabular-RL market maker over one captured day of Binance BTC/USDT data. An
-exposition of the data it runs on, the code, and what we found in it — not a
-judgement call on the work's value.
+a tabular-RL market maker over one captured day of Binance BTC/USDT data — a third
+party's public repository, cloned read-only and not modified. An exposition of the
+data it runs on, the code, and what we found in it: not an audit of the author's
+project and not a judgement call on its value.
+
+**Work in progress.** These notes are here to show *how we approach a dataset and a
+codebase* — what we look at first, what we measure, and how we check it.
 
 ## Read the notes
 

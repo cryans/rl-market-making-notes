@@ -1,18 +1,27 @@
 # RL-Market-Making — exploration notes
 
-**We found this repository on LinkedIn and tried to understand it.** These are the
-notes from that attempt: the data it runs on, the code, and what we found in it.
-Not a judgement call on the work's value — an exposition, with the measurements
-there to check.
+**A public repository by the GitHub account
+[`CossonArthur`](https://github.com/CossonArthur), which we came across on
+LinkedIn** — and an attempt to understand it. These are the notes from that
+attempt: the data it runs on, the code, and what we found in it.
+
+!!! note "What these notes are — and are not"
+    **Work in progress.** They were written to show *how we approach a dataset and
+    a codebase*: what we look at first, what we measure, and how we check it. They
+    are not an audit of the author's project and not a judgement call on its value
+    — an exposition, with the measurements left in so they can be checked.
+
+    The repository is a third party's and was cloned read-only; nothing inside it
+    was modified. Any error in these notes is ours.
 
 | | |
 | --- | --- |
-| Repository | `https://github.com/CossonArthur/RL-Market-Making` (cloned read-only, **not** modified) |
+| Repository | `https://github.com/CossonArthur/RL-Market-Making` — a third party's public project, cloned read-only (**not** modified) |
 | Also needs | the analysed repository itself — a dependency, fetched read-only and pinned at `55ee16d` (`python3 tools/fetch_repo.py`) |
 | What it is | A **market-making simulator**: replay one day of real Binance BTC/USDT order-book data, let a robot quote prices all day, and learn by trial and error **how far from the mid price to put its two offers** |
 | Code | ~1,800 lines of Python in 7 modules, 2 notebooks, 2 saved Q-tables |
 | Status | Frozen at commit `55ee16d` (2024-07-02). No tests, no CI, no licence |
-| These notes | Written 2026-12-15 UTC from a static read, the real market data, and targeted experiments |
+| These notes | Written 2026-12-15 UTC from a static read, the real market data, and targeted experiments. **Work in progress**, and not an audit |
 
 *Paths in these notes are **relative to this repository's root**. Two inputs are
 fetched, never committed: the market data (`python3 tools/fetch_data.py` → `tools/data/`)
