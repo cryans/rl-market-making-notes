@@ -1,8 +1,9 @@
-name: docs
+name: ci
 
-# Type-check and test, then build the MkDocs site and publish it to GitHub Pages on
-# every push to main. One-time setup in the repository: Settings → Pages → Source:
-# GitHub Actions.
+# Type-check, test and build the docs on every push to main. Nothing is published:
+# the notes are read in the repository under docs/, where GitHub renders the markdown
+# directly. The strict build is kept in CI because it is what stops a broken relative
+# link, a missing image or a page left out of the nav from landing on main.
 
 on:
   push:
@@ -11,16 +12,14 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: ci
   cancel-in-progress: false
 
 jobs:
   # A push that moves a published number, breaks the SQL/numpy agreement or breaks
-  # the types fails here, before anything is published.
+  # the types fails here.
   test:
     runs-on: ubuntu-latest
     steps:
@@ -60,22 +59,6 @@ jobs:
         run: uv sync --frozen
 
       # --strict turns a broken relative link, a missing image or a page left out of
-      # the nav into a failed build, so a pushed site is never quietly broken.
+      # the nav into a failed build.
       - name: Build
         run: uv run mkdocs build --strict
-
-      - uses: actions/configure-pages@v5
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

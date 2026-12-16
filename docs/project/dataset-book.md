@@ -129,10 +129,9 @@ All **83 columns** of row 431,744, as the file has them: three bookkeeping field
 | 19 | 19,309.78 | 0.51784 | 19,314.09 | 0.20720 |
 
 mid 19,312.15 · spread 0.89 · the same 20 levels the ladder and the depth curve above draw.
-## The 10 Hz grid {#the-10-hz-grid}
+## The 10 Hz grid
 
-The single most important property of this table, and nothing in the analysed
-repository mentions it:
+The single most important property of this table:
 
 - **98 % of the gaps between consecutive snapshots are within ±1 ms of 100 ms** —
   94.5 % at 100.0 ms and 5.5 % at 101.0 ms (p1 = p10 = p50 = p90 = 100.0 ms,

@@ -88,9 +88,8 @@ sweep — one field to a line:
 | `timestamp` | 1664625600008000000 |
 | `receipt_timestamp` | 1664625600028634112 |
 
-That one print is **20× the median print** (0.0100 BTC) and **200× the order the
-analysed robot places** (0.001 BTC) — and it is still only 0.0001 % of the day's
-165,625 BTC.
+That one print is **20× the median print** (0.0100 BTC) — and it is still only
+0.0001 % of the day's 165,625 BTC.
 
 ## Reproduce the numbers
 

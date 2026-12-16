@@ -1,6 +1,6 @@
 # One day of BTC/USDT — a data study
 
-**Read the notes → <https://cryans.github.io/rl-market-making-notes/>**
+**Read the notes → [`docs/index.md`](docs/index.md)**
 
 A study of **one day of Binance BTC/USDT market data** — 2022-10-01, from Crypto
 Lake's free sample: **863,465 order-book snapshots** and **2,190,208 printed
@@ -27,8 +27,8 @@ src/datastudy/          the calculation
 tools/                  the scripts: fetch_data, the three figure builders, the
                         palette check, the ladder viewer
 tests/                  the checks — 22 of them
-docs/                   the published site: 11 pages, 5 charts, the fixture CSVs
-.github/workflows/      test, then build and publish
+docs/                   the notes: 11 pages, 5 charts, the fixture CSVs
+.github/workflows/      type-check, test, and a strict docs build
 ```
 
 The calculation is a package so the tests and the scripts import it as one
@@ -36,13 +36,13 @@ The calculation is a package so the tests and the scripts import it as one
 
 ## Read the notes
 
-- **[Overview](https://cryans.github.io/rl-market-making-notes/)** — the 60-second
+- **[Overview](docs/index.md)** — the 60-second
   version, the day at a glance, and what the data cannot support
-- **[The dataset](https://cryans.github.io/rl-market-making-notes/project/dataset/)** — the map: which tables exist, what else the source holds, how to fetch it
-- **[The book table](https://cryans.github.io/rl-market-making-notes/project/dataset-book/)** — a snapshot every 100 ms: the ladder, the depth curve, the 10 Hz grid
-- **[The trades table](https://cryans.github.io/rl-market-making-notes/project/dataset-trades/)** — the day as the tape saw it, and the code that reproduces it
-- **[The four measures, checked](https://cryans.github.io/rl-market-making-notes/project/checks/)** — each measure in Python and in SQL, with the test that says they agree
-- **[The worked example](https://cryans.github.io/rl-market-making-notes/project/checks/fixture/)** — five rows in a CSV you can check in Excel
+- **[The dataset](docs/project/dataset.md)** — the map: which tables exist, what else the source holds, how to fetch it
+- **[The book table](docs/project/dataset-book.md)** — a snapshot every 100 ms: the ladder, the depth curve, the 10 Hz grid
+- **[The trades table](docs/project/dataset-trades.md)** — the day as the tape saw it, and the code that reproduces it
+- **[The four measures, checked](docs/project/checks/index.md)** — each measure in Python and in SQL, with the test that says they agree
+- **[The worked example](docs/project/checks/fixture.md)** — five rows in a CSV you can check in Excel
 
 ## The data, in four lines
 
@@ -101,5 +101,8 @@ uv run mkdocs serve               # http://127.0.0.1:8000/
 uv run mkdocs build --strict      # HTML into site/
 ```
 
-Published by GitHub Actions on every push to `main`
-(`.github/workflows/pages.yml`; repository setting: Pages → Source → GitHub Actions).
+Checked by GitHub Actions on every push to `main` (`.github/workflows/ci.yml`): the
+type-check, the 22 tests and a strict docs build. **Nothing is published** — the
+notes are read in the repository under [`docs/`](docs/index.md), and
+`mkdocs build --strict` stays in CI so a broken relative link, a missing image or a
+page left out of the nav cannot land on `main`.

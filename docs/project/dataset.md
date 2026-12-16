@@ -88,12 +88,12 @@ tools/data/sample.crypto.lake/
 
 `tools/data/` is **git-ignored**: this is Crypto Lake's free sample, not ours to
 redistribute, and it must never be committed or put under `docs/` — everything there
-is published to the site. The fetcher is idempotent: a file already on disk at the
+is read in the public repository. The fetcher is idempotent: a file already on disk at the
 right byte count is skipped, downloads land in a `.part` file and are renamed on
 success, and a short read deletes the partial rather than leaving a file that looks
 complete. `--force` re-downloads.
 
-## Full schema {#full-schema}
+## Full schema
 
 **`book`** — 83 columns: `timestamp`, `receipt_timestamp`, `sequence_number`, then
 80 level columns = 20 levels × 2 sides × {price, size}. Timestamps are int64

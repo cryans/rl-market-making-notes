@@ -1,7 +1,8 @@
 # MkDocs Material configuration for this data study.
 #
-# Built by GitHub Actions on every push to main (.github/workflows/pages.yml) and
-# published to GitHub Pages. To read it locally:
+# The notes are read in the public repository under docs/ — GitHub renders the
+# markdown directly — so the site is no longer published. CI builds it --strict as a
+# check (.github/workflows/ci.yml). To read it locally:
 #
 #     uv sync
 #     mkdocs serve              # http://127.0.0.1:8000/
@@ -11,7 +12,8 @@ site_name: One day of BTC/USDT — a data study
 site_description: >-
   Binance BTC/USDT, 2022-10-01, from Crypto Lake's free sample: what the data is,
   what it can support, and what it cannot.
-site_url: https://cryans.github.io/rl-market-making-notes/
+# No site_url: the Pages site is unpublished and nothing links to it. Without it,
+# `mkdocs serve` mounts the docs at the root (http://127.0.0.1:8000/).
 repo_url: https://github.com/cryans/rl-market-making-notes
 repo_name: cryans/rl-market-making-notes
 edit_uri: ""
@@ -64,8 +66,10 @@ theme:
 plugins:
   - search
 
-# The pages use attr_list (for `{#id}` anchors), admonitions (the note boxes),
-# tables, fenced code with languages and footnotes. NOTE: there is no math
+# The pages use tables and fenced code with languages. They no longer use admonitions
+# or `{#id}` anchors: the notes are read on GitHub, which renders neither, so those
+# constructs were converted (admonitions became blockquotes, anchors were dropped —
+# GitHub and MkDocs both slug a heading's text the same way). NOTE: there is no math
 # extension on purpose — the pages use plain text, Unicode and fenced code for
 # formulas, never LaTeX, because this site has no math renderer.
 markdown_extensions:

@@ -4,30 +4,31 @@
 order-book snapshots** and **2,190,208 printed trades**. What this data is, what it
 can support, and what it cannot.
 
-!!! warning "How this was made — read this first"
-    Written by **Stephen Cryan**, **2026-12-15/16 UTC**, in about **two working days**
-    from a cold start on an unfamiliar dataset, **in collaboration with the DeepSeek
-    LLM**
-    under a harness that fetches the data, computes the numbers and draws the
-    figures. The collaboration is part of the point: this is what one person with
-    the right tooling gets to in two days on a dataset they have never seen.
-
-    **What is verified, and how.** Every number on these pages is computed by
-    script from the public sample and is reproducible from the committed code —
-    all five figures regenerate **byte-identically**, and the headline measures are
-    also given in SQL and checked against the Python
-    ([the four measures](project/checks/index.md)). Where
-    something could not be established, the text says so.
-
-    **Scope: the data, and only the data.** This is a study of what is in the file
-    and what can honestly be said from it. I have not formed a view on what a
-    trading model should do with it and I am not offering one — that needs more
-    than two days, and it is a different piece of work. The sample came to my
-    attention through Arthur Cosson's public repository
-    [`RL-Market-Making`](https://github.com/CossonArthur/RL-Market-Making), which
-    reads this day; his project is untouched here, and he is on the panel these
-    notes were written for. The data turned out to deserve the two days on its own.
-    **Any error in these notes is mine.**
+> **How this was made — read this first**
+>
+> Written by **Stephen Cryan**, **2026-12-15/16 UTC**, in about **two working days**
+> from a cold start on an unfamiliar dataset, **in collaboration with the DeepSeek
+> LLM**
+> under a harness that fetches the data, computes the numbers and draws the
+> figures. The collaboration is part of the point: this is what one person with
+> the right tooling gets to in two days on a dataset they have never seen.
+>
+> **What is verified, and how.** Every number on these pages is computed by
+> script from the public sample and is reproducible from the committed code —
+> all five figures regenerate **byte-identically**, and the headline measures are
+> also given in SQL and checked against the Python
+> ([the four measures](project/checks/index.md)). Where
+> something could not be established, the text says so.
+>
+> **Scope: the data, and only the data.** This is a study of what is in the file
+> and what can honestly be said from it. I have not formed a view on what a
+> trading model should do with it and I am not offering one — that needs more
+> than two days, and it is a different piece of work. The sample came to my
+> attention through Arthur Cosson's public repository
+> [`RL-Market-Making`](https://github.com/CossonArthur/RL-Market-Making), which
+> reads this day; his project is untouched here, and he is on the panel these
+> notes were written for. The data turned out to deserve the two days on its own.
+> **Any error in these notes is mine.**
 
 | | |
 | --- | --- |
@@ -61,7 +62,7 @@ that frame everything else:
   and a 247 ms vendor lag, against medians of 0.41 and 4.65. Quote the first row and
   you are quoting an outlier — the single easiest mistake to make in this file.
 
-## 1. The data {#the-data}
+## 1. The data
 
 Two tables, and they answer different questions. The **book** says where liquidity
 *is* — resting orders, sampled on a clock. The **trades** say what actually
@@ -121,7 +122,7 @@ carry **55.2 %** of the volume and the top 1 % carry **23.6 %**. 84.9 % of print
 The rows behind that chart, the full schema, and the code that reproduces every
 number: **[The trades table →](project/dataset-trades.md)**.
 
-## 2. What the day looks like at desk scale {#desk-scale}
+## 2. What the day looks like at desk scale
 
 The spread is the entire business, so the first thing to establish is how big it is
 against how far the price moves.
@@ -153,7 +154,7 @@ half-spread. A 10 USD adverse move while holding 0.1 BTC costs **1.00 USD** — 
 touch-quoter that is a long run of perfect trading. This is the arithmetic that
 decides whether a quoting rule can work at all, and it is arithmetic on this data.
 
-## 3. What this data cannot support {#cannot}
+## 3. What this data cannot support
 
 The honest half of a data study. Each of these is a property of the file, checked
 against it, and each one closes off a class of question regardless of how the
@@ -237,10 +238,11 @@ something:
 What was **not** done: no cross-day, cross-venue or cross-symbol check; no
 walk-forward split; no model of any kind. This is a study of one day of one file.
 
-!!! note "Provenance"
-    The data is Crypto Lake's free sample, fetched from their public bucket at read
-    time — git-ignored, never redistributed here. `docs/` (prose and figures) is
-    CC BY 4.0; the scripts in `tools/` are MIT.
+> **Provenance**
+>
+> The data is Crypto Lake's free sample, fetched from their public bucket at read
+> time — git-ignored, never redistributed here. `docs/` (prose and figures) is
+> CC BY 4.0; the scripts in `tools/` are MIT.
 
 ## Current state
 
