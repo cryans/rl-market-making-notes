@@ -78,11 +78,13 @@ day ([The dataset](project/dataset.md)).
 
 ![Depth curve: how much BTC is available at each distance from the mid](img/book-cumulative-depth.png)
 
-*Distance from the mid on x, cumulative BTC on y: how much you would trade into
-moving outwards from the touch. Row 431,744, 12:00:00.048 UTC.*
+*Distance from the [mid](project/checks/spread.md) on x, cumulative BTC on y: how much
+you would trade into moving outwards from the touch. One snapshot of one row, taken at
+**12:00:00.048 UTC** on 2022-10-01 — row 431,744, [the data](project/rows.md).*
 
-The question a quoter actually asks is not *what does the book look like* but **how
-much can I trade at each distance from the mid** — the chart above:
+The question a quoter actually asks is not *what does the book look like* but **[fill
+an order for 1 BTC using the published book](project/checks/depth.md)** — the chart
+above:
 
 | | bids | asks |
 | --- | ---: | ---: |
