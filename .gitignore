@@ -15,3 +15,7 @@ __pycache__/
 *.pyc
 tools/.mplcache/
 .mkdocs-cache/
+
+# The local copies of the cited articles: third-party text, kept out of the
+# repository on purpose. `python tools/archive_sources.py` puts them back.
+sources/archive/

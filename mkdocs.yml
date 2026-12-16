@@ -29,6 +29,9 @@ nav:
       - The book table: project/dataset-book.md
       - The trades table: project/dataset-trades.md
       - The rows: project/rows.md
+  - The venue:
+      - About Binance: project/binance.md
+      - The venue's rules: project/market-rules.md
   - Checks:
       - The four measures, checked: project/checks/index.md
       - The worked example (1 sheet): project/checks/fixture.md
@@ -96,9 +99,17 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
 
-# One page (Getting the data) carries a Mermaid diagram of the fetched input. GitHub
-# renders it in the README on its own; the site needs the renderer, loaded from the
-# CDN. Without it the diagram degrades to a readable code block rather than a broken
-# page.
+# One page (`About Binance`) carries a Mermaid timeline of the US cases against the
+# venue. GitHub renders a ```mermaid block on its own; the site needs the renderer,
+# loaded from the CDN. Without it the diagram degrades to a readable code block
+# rather than a broken page.
+#
+# The diagram carries its own `themeVariables` so it is drawn the way every figure
+# here is: transparent, with the two mid-luminance constants from
+# tools/figure_style.py — `#7f7f7f` for ink (4.00:1 on white, 4.03:1 on slate) and
+# `#8a93a3` for rules — instead of Mermaid's default section palette, which is
+# saturated hsl bands that clash with the page. `cScale*` are Mermaid's section
+# colours; setting them to `transparent` removes the bands. Two sections, so two
+# indices: a diagram that grows a third section needs a `cScale2`.
 extra_javascript:
   - https://unpkg.com/mermaid@11/dist/mermaid.min.js

@@ -339,3 +339,24 @@ class TradeCadence:
     lag_median_ms: float
     lag_p99_ms: float
     distinct_ts: int
+
+
+@dataclass(frozen=True, slots=True)
+class GridStep:
+    """The coarsest decimal grid the day's prices and sizes sit on (`grid_step`).
+
+    `tick_usd` and `step_btc` are gcds, taken on int64 units of 1e-8 — the exchange's
+    `tickSize` and `stepSize` hold on the day only if every value is a multiple of
+    them, and `prices_off_tick` / `sizes_off_step` are the count that says so.
+    """
+
+    tick_usd: float
+    step_btc: float
+    prices: int
+    sizes: int
+    prices_off_tick: int
+    sizes_off_step: int
+    min_price_usd: float
+    max_price_usd: float
+    min_size_btc: float
+    max_size_btc: float

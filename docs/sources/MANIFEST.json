@@ -1,0 +1,83 @@
+{
+  "retrieved": "2026-12-16",
+  "sources": [
+    {
+      "slug": "cftc-2023-03-27",
+      "file": "docs/sources/cftc-2023-03-27.html",
+      "title": "CFTC Charges Binance and Its Founder, Changpeng Zhao, with Willful Evasion of Federal Law and Operating an Illegal Digital Asset Derivatives Exchange",
+      "publisher": "CFTC \u2014 Release 8680-23",
+      "date": "2023-03-27",
+      "url": "https://www.cftc.gov/PressRoom/PressReleases/8680-23",
+      "fetched_via": "direct",
+      "licence": "public domain (US Government work)",
+      "retrieved": "2026-12-16",
+      "sha256": "508082aa04b244eea3c4a80a22e5ca3c64d916c85f411ce7da130a014db076ab",
+      "bytes": 44962
+    },
+    {
+      "slug": "sec-2023-06-05",
+      "file": "docs/sources/sec-2023-06-05.html",
+      "title": "SEC Files 13 Charges Against Binance Entities and Founder Changpeng Zhao",
+      "publisher": "SEC \u2014 Press Release 2023-101",
+      "date": "2023-06-05",
+      "url": "https://www.sec.gov/newsroom/press-releases/2023-101",
+      "fetched_via": "wayback",
+      "licence": "public domain (US Government work)",
+      "retrieved": "2026-12-16",
+      "sha256": "e48fa1083cb70661fe58b63af8b672431a3907de9a2f492e43a5fd6ce47f237d",
+      "bytes": 68127
+    },
+    {
+      "slug": "sec-complaint-2023-06-05",
+      "file": "docs/sources/sec-complaint-2023-06-05.pdf",
+      "title": "SEC v. Binance Holdings Ltd. \u2014 complaint (the Sigma Chain allegations)",
+      "publisher": "SEC \u2014 litigation release, complaint PDF",
+      "date": "2023-06-05",
+      "url": "https://www.sec.gov/files/litigation/complaints/2023/comp-pr2023-101.pdf",
+      "fetched_via": "wayback",
+      "licence": "public domain (US Government work)",
+      "retrieved": "2026-12-16",
+      "sha256": "0bee93782b4eb696a19e262ba1b8dcc824973325b3865ae8ecbd45246e51e58a",
+      "bytes": 1304370
+    },
+    {
+      "slug": "doj-2023-11-21",
+      "file": "docs/sources/doj-2023-11-21.html",
+      "title": "Binance and CEO Plead Guilty to Federal Charges in $4B Resolution",
+      "publisher": "US Department of Justice \u2014 Office of Public Affairs",
+      "date": "2023-11-21",
+      "url": "https://www.justice.gov/opa/pr/binance-and-ceo-plead-guilty-federal-charges-4b-resolution",
+      "fetched_via": "wayback",
+      "licence": "public domain (US Government work)",
+      "retrieved": "2026-12-16",
+      "sha256": "1c375e1a4f20ece95b103d7ef8addd6980db1b288e78f9980b494319714b96bf",
+      "bytes": 100434
+    },
+    {
+      "slug": "treasury-2023-11-21",
+      "file": "docs/sources/treasury-2023-11-21.html",
+      "title": "U.S. Treasury Announces Largest Settlements in History with World's Largest Virtual Currency Exchange Binance for Violations of U.S. Anti-Money Laundering and Sanctions Laws",
+      "publisher": "US Department of the Treasury \u2014 press release jy1925",
+      "date": "2023-11-21",
+      "url": "https://home.treasury.gov/news/press-releases/jy1925",
+      "fetched_via": "direct",
+      "licence": "public domain (US Government work)",
+      "retrieved": "2026-12-16",
+      "sha256": "42cec96635ccdec65c86f65dc6e5b0c03bd6bf0313b15da159d35ab366d09fda",
+      "bytes": 74194
+    },
+    {
+      "slug": "wikipedia-binance",
+      "file": "docs/sources/wikipedia-binance.html",
+      "title": "Binance",
+      "publisher": "Wikipedia",
+      "date": "retrieved 2026-12-16",
+      "url": "https://en.wikipedia.org/wiki/Binance",
+      "fetched_via": "direct",
+      "licence": "CC BY-SA 4.0",
+      "retrieved": "2026-12-16",
+      "sha256": "6e06efcc6a508449da8c936baa8bccd362028b94937e769cff499668c771db61",
+      "bytes": 812660
+    }
+  ]
+}

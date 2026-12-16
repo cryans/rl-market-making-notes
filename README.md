@@ -24,10 +24,12 @@ src/datastudy/          the calculation
   measures.py             pure functions over those types: the four published measures
   sql_measures.py         the same four in DuckDB, returning the same result types
   fixture.py              five snapshots and six trades, answers worked out by hand
-tools/                  the scripts: fetch_data, the three figure builders, the
-                        palette check, the ladder viewer
-tests/                  the checks — 25 of them
-docs/                   the notes: 14 pages, 8 charts, the fixture CSVs
+tools/                  the scripts: fetch_data, fetch_market_rules, archive_sources,
+                        the four figure builders, the palette check, the ladder viewer
+sources/                the manifest and the copies that licensing allows to be
+                        published; the copyrighted one stays git-ignored
+tests/                  the checks — 31 of them
+docs/                   the notes: 16 pages, 8 charts, the fixture CSVs
 .github/workflows/      type-check, test, and a strict docs build
 ```
 
@@ -41,6 +43,10 @@ The calculation is a package so the tests and the scripts import it as one
 - **[The dataset](docs/project/dataset.md)** — the map: which tables exist, what else the source holds, how to fetch it
 - **[The book table](docs/project/dataset-book.md)** — a snapshot every 100 ms: the ladder, the depth curve, the 10 Hz grid
 - **[The trades table](docs/project/dataset-trades.md)** — the day as the tape saw it, and the code that reproduces it
+- **[About Binance](docs/project/binance.md)** — the venue behind the rows: what
+  regulators alleged, and what Binance and its founder admitted
+- **[The venue's rules](docs/project/market-rules.md)** — the tick, the step, the
+  notional floor from Binance's own API, and the fee it does not publish
 - **[The four measures, checked](docs/project/checks/index.md)** — each measure in Python and in SQL, with the test that says they agree
 - **[The worked example](docs/project/checks/fixture.md)** — five rows in a CSV you can check in Excel
 - **[The shallow ladder](docs/project/checks/shallow-ladder.md)** — the 9.2 % of snapshots where the top 20 levels cannot fill 2 BTC
@@ -78,7 +84,7 @@ reads it; `uv.lock` is committed.
 uv sync                                    # .venv from uv.lock
 uv run python tools/fetch_data.py          # the day's data, 315 MB
 uv run python tools/make_trades_figures.py # the trades page's chart
-uv run pytest                              # 30 tests: Python vs SQL vs hand-computed
+uv run pytest                              # 31 tests: Python vs SQL vs hand-computed
 uv run mypy tools                          # the calculation is typed
 uv run python -m datastudy.fixture --csv /tmp  # the 5-row worked example as CSV
 uv run python tools/check_contrast.py      # the figure palette, measured
@@ -91,6 +97,12 @@ page ends with the commands for its own numbers.
 
 - The market data is Crypto Lake's free sample, fetched from their public bucket at
   read time — not redistributed here.
+- The articles cited on [About Binance](docs/project/binance.md) are archived copies,
+  retrieved 2026-12-16. The ones that may be republished — US Government works (DOJ,
+  CFTC, SEC, Treasury) and Wikipedia (CC BY-SA 4.0) — are committed under
+  `docs/sources/` with a `MANIFEST.json` of URLs, licences and sha256; the one
+  copyrighted article stays out, in the git-ignored `sources/archive/`. The page links
+  the original and the copy.
 - **Prose and figures** (`docs/`) are licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
   — see `LICENSE-docs`. **The scripts** (`tools/`) are [MIT](LICENSE).
 

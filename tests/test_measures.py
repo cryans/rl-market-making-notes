@@ -35,7 +35,7 @@ from datastudy import load
 from datastudy import measures as M
 from datastudy import sql_measures as S
 from datastudy.measures import DAY_START_NS  # noqa: F401  (the fixture's day)
-from datastudy.schema import (BookCadence, BookSeries, DepthAtRow, LadderSeries,
+from datastudy.schema import (BookCadence, BookSeries, DepthAtRow, GridStep, LadderSeries,
                               MidMoves, MinuteVolume, SpreadAndMid, TradeCadence,
                               TradeSeries)
 
@@ -437,6 +437,36 @@ def test_the_cadence_the_pages_quote(real_book, real_trades):
     assert t.distinct_ts == 1119333
 
 
+@needs_real
+def test_the_venue_rules_page_is_what_the_day_says():
+    """Integration: the tick, the step and the dust on `market-rules.md`.
+
+    The page takes `tickSize` and `stepSize` from Binance's API and claims the day's
+    own prices and sizes sit on exactly that grid; and it counts the prints worth less
+    than the `NOTIONAL` floor an order must meet. Move the data or move the measure
+    and the page is wrong.
+    """
+    page = (ROOT / "docs" / "project" / "market-rules.md").read_text(encoding="utf-8")
+
+    g = M.grid_step(load.book_series(REAL_BOOK), load.trade_series(REAL_TRADES))
+    assert g.tick_usd == pytest.approx(0.01, abs=1e-12)
+    assert g.step_btc == pytest.approx(0.00001, abs=1e-15)
+    assert g.prices_off_tick == 0 and g.sizes_off_step == 0
+    assert (g.prices, g.sizes) == (3917138, 2190208)
+    assert round(g.min_price_usd, 2) == 19159.42 and g.max_price_usd == pytest.approx(19484.0)
+    assert g.min_size_btc == pytest.approx(0.00001) and round(g.max_size_btc, 5) == 39.84923
+
+    # the numbers the page prints are the ones above
+    assert "| Values | 3,917,138 | 2,190,208 |" in page
+    assert "| Coarsest grid every value sits on | **0.01** | **0.00001** |" in page
+    assert "| Values off that grid | 0 | 0 |" in page
+
+    # and the dust: prints below the 5 USDT notional floor the API states
+    dust = M.prints_below_notional(load.trade_series(REAL_TRADES), 5.0)
+    assert dust == 22528
+    assert "## Dust: 22,528 prints below the minimum notional" in page
+
+
 # ------------- 4. are the results typed, and is the calculation separated?
 
 # ------------------------- 5. the shallow ladder — unit (no data), then integration
@@ -507,6 +537,7 @@ def test_results_are_the_declared_types(book, trades, snapshot):
     assert isinstance(M.mid_moves(book, 1), MidMoves)
     assert isinstance(M.depth_at_row(snapshot), DepthAtRow)
     assert isinstance(M.minute_volume(M.minute_bins(trades)), MinuteVolume)
+    assert isinstance(M.grid_step(book, trades), GridStep)
 
 
 def test_measures_are_reductions_of_the_series(book, trades, snapshot):

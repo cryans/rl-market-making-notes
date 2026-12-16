@@ -13,6 +13,10 @@ reductions of them, so a chart and a sentence cannot disagree.
 result types. `tools/test_measures.py` asserts that the two agree — and that both
 are right, against a fixture worked out by hand.
 
+`grid_step` and `prints_below_notional` are what the venue's rules page measures off
+the same series: the tick and the step the day obeys, and the prints that are smaller
+than an order is allowed to be.
+
 Every float is **unrounded**, so the comparison between implementations is not
 hidden by rounding. The pages round.
 """
@@ -23,8 +27,8 @@ from statistics import median
 import numpy as np
 
 from datastudy.schema import (BookCadence, BookSeries, BookSnapshot, DepthAtRow, DepthCurve,
-                    DepthCurveSide, LadderCoverage, LadderSeries, MidMoves, MinuteBins,
-                    MinuteVolume, SpreadAndMid, TradeCadence, TradeSeries)
+                    DepthCurveSide, GridStep, LadderCoverage, LadderSeries, MidMoves,
+                    MinuteBins, MinuteVolume, SpreadAndMid, TradeCadence, TradeSeries)
 
 DAY_START_NS: int = 1664582400000000000      # 2022-10-01 00:00:00 UTC
 DAY_END_NS: int = 1664668800000000000        # 2022-10-02 00:00:00 UTC
@@ -237,3 +241,53 @@ def trade_cadence(trades: TradeSeries) -> TradeCadence:
         lag_p99_ms=float(np.percentile(lag, 99)),
         distinct_ts=int(np.unique(trades.ts_ns).size),
     )
+
+
+# ==================================================== the venue's rules, measured
+
+GRID_UNITS: int = 10**8      # the scale the gcd is taken in: 1e-8, finer than any leg
+
+
+def _gcd_step(values: np.ndarray) -> tuple[float, int]:
+    """The coarsest decimal grid `values` sit on, and how many miss it.
+
+    Scale to int64 units of 1e-8 and take the gcd: 19312.04 and 19312.95 have a gcd
+    of 0.01 whatever their float representation looks like, with no epsilon to pick.
+    """
+    units = np.rint(values * GRID_UNITS).astype(np.int64)
+    step = int(np.gcd.reduce(units))
+    return step / GRID_UNITS, int(np.count_nonzero(units % step))
+
+
+def grid_step(book: BookSeries, trades: TradeSeries) -> GridStep:
+    """The price tick and the size step the day actually obeys.
+
+    The ladder's touch prices and the tape's prints both go in on the price side, so
+    the tick that comes out is the exchange's `tickSize` only if every row of the day
+    is a multiple of it. Sizes come from the tape alone: a print is the only place the
+    files show an order's size.
+    """
+    prices = np.concatenate([trades.price_usd, book.bid_usd, book.ask_usd])
+    tick, off_tick = _gcd_step(prices)
+    step, off_step = _gcd_step(trades.amount_btc)
+    return GridStep(
+        tick_usd=tick,
+        step_btc=step,
+        prices=int(prices.size),
+        sizes=int(trades.amount_btc.size),
+        prices_off_tick=off_tick,
+        sizes_off_step=off_step,
+        min_price_usd=float(prices.min()),
+        max_price_usd=float(prices.max()),
+        min_size_btc=float(trades.amount_btc.min()),
+        max_size_btc=float(trades.amount_btc.max()),
+    )
+
+
+def prints_below_notional(trades: TradeSeries, min_notional_usd: float) -> int:
+    """How many prints are worth less than an order is allowed to be (`NOTIONAL`).
+
+    A floor constrains what can be *sent*, not what can print: a resting order
+    filled down to its last 0.00001 BTC prints below it.
+    """
+    return int(np.count_nonzero(trades.amount_btc * trades.price_usd < min_notional_usd))
