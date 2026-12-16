@@ -30,6 +30,7 @@ ROWS: list[tuple[str, Path, int]] = [
     ("book", BOOK, 508616),      # the depth sweep — 1 BTC of asks at 0.50 USD from the mid
     ("book", BOOK, 22),          # the first shallow ladder — 2 BTC does not fit in the levels
     ("book", BOOK, 431744),      # the published depth row — 12:00:00.048 UTC
+    ("book", BOOK, 431763),      # the spread-and-mid row — a 0.41 USD spread, the day's median
 ]
 
 HEAD = """# The rows

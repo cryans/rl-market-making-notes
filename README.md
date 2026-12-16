@@ -26,8 +26,8 @@ src/datastudy/          the calculation
   fixture.py              five snapshots and six trades, answers worked out by hand
 tools/                  the scripts: fetch_data, the three figure builders, the
                         palette check, the ladder viewer
-tests/                  the checks — 22 of them
-docs/                   the notes: 11 pages, 5 charts, the fixture CSVs
+tests/                  the checks — 25 of them
+docs/                   the notes: 14 pages, 8 charts, the fixture CSVs
 .github/workflows/      type-check, test, and a strict docs build
 ```
 
@@ -78,7 +78,7 @@ reads it; `uv.lock` is committed.
 uv sync                                    # .venv from uv.lock
 uv run python tools/fetch_data.py          # the day's data, 315 MB
 uv run python tools/make_trades_figures.py # the trades page's chart
-uv run pytest                              # 29 tests: Python vs SQL vs hand-computed
+uv run pytest                              # 30 tests: Python vs SQL vs hand-computed
 uv run mypy tools                          # the calculation is typed
 uv run python -m datastudy.fixture --csv /tmp  # the 5-row worked example as CSV
 uv run python tools/check_contrast.py      # the figure palette, measured
@@ -103,7 +103,7 @@ uv run mkdocs build --strict      # HTML into site/
 ```
 
 Checked by GitHub Actions on every push to `main` (`.github/workflows/ci.yml`): the
-type-check, the 29 tests and a strict docs build. **Nothing is published** — the
+type-check, the 30 tests and a strict docs build. **Nothing is published** — the
 notes are read in the repository under [`docs/`](docs/index.md), and
 `mkdocs build --strict` stays in CI so a broken relative link, a missing image or a
 page left out of the nav cannot land on `main`.

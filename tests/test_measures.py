@@ -325,6 +325,39 @@ def test_the_sweep_the_page_walks_through():
 
 
 @needs_real
+def test_the_spread_row_the_page_works_through():
+    """Integration: row 431,763 — the definitions table and both ladder tables.
+
+    A 0.41 USD spread on a 19,309.685 mid, and the seven rungs a side the page prints,
+    each with its distance from the mid and the size resting there. The thirteen a
+    side the tables omit are the same columns, further out.
+    """
+    snap = load.snapshot(REAL_BOOK, 431763)
+
+    # the definitions table: best bid and best ask, and the two numbers off them
+    assert snap.best_bid.price_usd == pytest.approx(19309.48, abs=1e-9)
+    assert snap.best_ask.price_usd == pytest.approx(19309.89, abs=1e-9)
+    assert snap.spread_usd == pytest.approx(0.41, abs=1e-9)
+    assert snap.mid_usd == pytest.approx(19309.685, abs=1e-9)
+
+    # the bid ladder, levels 0-6 — the distances are mid - price, positive below the mid
+    assert [round(b.price_usd, 2) for b in snap.bids[:7]] == [
+        19309.48, 19309.12, 19308.99, 19308.95, 19308.94, 19308.93, 19308.41]
+    assert [round(snap.mid_usd - b.price_usd, 3) for b in snap.bids[:7]] == [
+        0.205, 0.565, 0.695, 0.735, 0.745, 0.755, 1.275]
+    assert [round(b.size_btc, 5) for b in snap.bids[:7]] == [
+        0.00523, 0.20000, 0.05371, 0.12807, 0.05439, 0.02500, 0.05371]
+
+    # the ask ladder, levels 0-6 — the distances are price - mid, positive above it
+    assert [round(a.price_usd, 2) for a in snap.asks[:7]] == [
+        19309.89, 19310.19, 19310.49, 19310.50, 19310.64, 19310.68, 19310.85]
+    assert [round(a.price_usd - snap.mid_usd, 3) for a in snap.asks[:7]] == [
+        0.205, 0.505, 0.805, 0.815, 0.955, 0.995, 1.165]
+    assert [round(a.size_btc, 5) for a in snap.asks[:7]] == [
+        0.02000, 0.15000, 0.00400, 0.10053, 0.12069, 0.04630, 0.01000]
+
+
+@needs_real
 def test_ladder_coverage_python_and_sql_agree(real_ladder, real_con):
     """Integration: the same LadderCoverage from both implementations.
 

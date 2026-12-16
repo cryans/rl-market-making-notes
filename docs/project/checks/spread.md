@@ -3,6 +3,46 @@
 **The question.** Every snapshot has a best bid and a best ask. What is the
 distribution of the spread and the mid over the day?
 
+## One row, by hand
+
+Row 431,763 — [raw data](../rows.md).
+
+| | (USD) |
+| --- | ---: |
+| best bid — `bid_0_price` | 19,309.48 |
+| best ask — `ask_0_price` | 19,309.89 |
+| **spread** = ask − bid | **0.41** |
+| **mid** = (bid + ask) / 2 | **19,309.685** |
+
+The bid side of the same row, measured from the mid:
+
+| level | bid price | USD from the mid | resting there |
+| ---: | ---: | ---: | ---: |
+| 0 | 19,309.48 | **0.205** | 0.00523 BTC |
+| 1 | 19,309.12 | 0.565 | 0.20000 BTC |
+| 2 | 19,308.99 | 0.695 | 0.05371 BTC |
+| 3 | 19,308.95 | 0.735 | 0.12807 BTC |
+| 4 | 19,308.94 | 0.745 | 0.05439 BTC |
+| 5 | 19,308.93 | 0.755 | 0.02500 BTC |
+| 6 | 19,308.41 | 1.275 | 0.05371 BTC |
+| 7–19 | | | (remaining 13 rows omitted) |
+
+The ask side of the same row, measured from the mid:
+
+| level | ask price | USD from the mid | resting there |
+| ---: | ---: | ---: | ---: |
+| 0 | 19,309.89 | **0.205** | 0.02000 BTC |
+| 1 | 19,310.19 | 0.505 | 0.15000 BTC |
+| 2 | 19,310.49 | 0.805 | 0.00400 BTC |
+| 3 | 19,310.50 | 0.815 | 0.10053 BTC |
+| 4 | 19,310.64 | 0.955 | 0.12069 BTC |
+| 5 | 19,310.68 | 0.995 | 0.04630 BTC |
+| 6 | 19,310.85 | 1.165 | 0.01000 BTC |
+| 7–19 | | | (remaining 13 rows omitted) |
+
+These two numbers are one definition among several — a size-weighted mid, for one —
+which is [an open issue](../open-issues.md).
+
 ## Python — `src/datastudy/measures.py`
 
 ```python
