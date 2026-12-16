@@ -1,95 +1,93 @@
-# RL-Market-Making — exploration notes
+# One day of BTC/USDT — a data study
 
 **Read the notes → <https://cryans.github.io/rl-market-making-notes/>**
 
-Read-only exploration notes on
-[`CossonArthur/RL-Market-Making`](https://github.com/CossonArthur/RL-Market-Making),
-a tabular-RL market maker over one captured day of Binance BTC/USDT data — **Arthur
-Cosson's** public repository, cloned read-only and not modified. An exposition of
-the data it runs on, the code, and what we found in it: not an audit of the
-author's project and not a judgement call on its value.
+A study of **one day of Binance BTC/USDT market data** — 2022-10-01, from Crypto
+Lake's free sample: **863,465 order-book snapshots** and **2,190,208 printed
+trades**. What the data is, what it can support, and what it cannot.
 
-**Work in progress.** These notes are here to show *how we approach a dataset and a
-codebase* — what we look at first, what we measure, and how we check it.
+Written by **Stephen Cryan** in about two working days, in collaboration with the
+DeepSeek LLM, under a harness that fetches the data, computes the numbers and draws
+the figures. Scope is **the data only** — no model, no trading view. The sample came to
+my attention through [Arthur Cosson's](https://github.com/CossonArthur)
+[`RL-Market-Making`](https://github.com/CossonArthur/RL-Market-Making), which reads
+this day; his project is untouched here and is not the subject of these notes.
+
+## Layout
+
+```text
+pyproject.toml          the project: dependencies, the dev group, pytest, mypy
+uv.lock                 the locked resolution
+src/datastudy/          the calculation
+  schema.py               the types — row, column and result, units in the field names
+  load.py                 the only module that reads the parquet files
+  measures.py             pure functions over those types: the four published measures
+  sql_measures.py         the same four in DuckDB, returning the same result types
+  fixture.py              five snapshots and six trades, answers worked out by hand
+tools/                  the scripts: fetch_data, the three figure builders, the
+                        palette check, the ladder viewer
+tests/                  the checks — 22 of them
+docs/                   the published site: 11 pages, 5 charts, the fixture CSVs
+.github/workflows/      test, then build and publish
+```
+
+The calculation is a package so the tests and the scripts import it as one
+(`from datastudy import measures`) rather than by putting a directory on `sys.path`.
 
 ## Read the notes
 
-- **[The dataset](https://cryans.github.io/rl-market-making-notes/project/the-dataset/)** — the map: which tables exist, what else the source holds
+- **[Overview](https://cryans.github.io/rl-market-making-notes/)** — the 60-second
+  version, the day at a glance, and what the data cannot support
+- **[The dataset](https://cryans.github.io/rl-market-making-notes/project/dataset/)** — the map: which tables exist, what else the source holds, how to fetch it
 - **[The book table](https://cryans.github.io/rl-market-making-notes/project/dataset-book/)** — a snapshot every 100 ms: the ladder, the depth curve, the 10 Hz grid
-- **[The trades table](https://cryans.github.io/rl-market-making-notes/project/dataset-trades/)** — the day as the tape saw it, the rows, and the code that reproduces them
-- **[Findings](https://cryans.github.io/rl-market-making-notes/assessment/findings/)** — eleven defects, with `file:line` evidence
+- **[The trades table](https://cryans.github.io/rl-market-making-notes/project/dataset-trades/)** — the day as the tape saw it, and the code that reproduces it
+- **[The four measures, checked](https://cryans.github.io/rl-market-making-notes/project/checks/)** — each measure in Python and in SQL, with the test that says they agree
+- **[The worked example](https://cryans.github.io/rl-market-making-notes/project/checks/fixture/)** — five rows in a CSV you can check in Excel
 
 ## The data, in four lines
 
-Everything the analysed robot ever sees comes from **one day — 2022-10-01** — of the
-Binance BTC/USDT market, from Crypto Lake's free sample: an order book of **863,465
-snapshots** on a fixed 10 Hz grid (20 price levels per side, only 2.9 % of the raw
-exchange stream) and **2,190,208 printed trades**, 165,625 BTC ≈ 3.2 bn USD. The book
-says where liquidity *is*; the trades say what actually *happened*. The spread is a
-median **0.41 USD**; the median print is **0.0100 BTC**.
-
-That is the short version — [The dataset](https://cryans.github.io/rl-market-making-notes/project/the-dataset/)
-is the long one.
+Everything is **one day — 2022-10-01** — of the Binance BTC/USDT market, from Crypto
+Lake's free sample: an order book of **863,465 snapshots** on a fixed 10 Hz grid
+(20 price levels per side, only **2.9 %** of the ~29.5 M raw exchange events) and
+**2,190,208 printed trades**, 165,625 BTC ≈ 3.2 bn USD. The book says where
+liquidity *is*; the trades say what actually *happened*. The spread is a median
+**0.41 USD** — 0.21 bps — and the mid moves further than it in **79 % of ten-second
+windows**. The median print is **0.0100 BTC**.
 
 ## What is here, and what is not
 
-Two inputs, both fetched, neither committed:
-
-```mermaid
-flowchart TB
-    subgraph R["this repository — what is committed"]
-        docs["docs/ — 22 pages, 14 charts, the cited PDF"]
-        tools["tools/ — the scripts"]
-        pages["mkdocs.yml + Pages workflow"]
-    end
-
-    subgraph X["fetched on demand — git-ignored, never committed"]
-        data["tools/data/ — Crypto Lake sample<br/>863,465 book snapshots<br/>2,190,208 prints · 315 MB"]
-        repo["deps/RL-Market-Making/ — the analysed repo<br/>pinned at 55ee16d · 20.6 MB"]
-    end
-
-    S3["sample.crypto.lake<br/>public S3 bucket"]
-    GH["github.com/CossonArthur/<br/>RL-Market-Making"]
-
-    S3 -->|"python3 tools/fetch_data.py"| data
-    GH -->|"python3 tools/fetch_repo.py"| repo
-
-    data -->|"make_dataset_figures.py · make_trades_figures.py<br/>make_book_figures.py · measure_inventory.py"| tools
-    repo -->|"make_figures.py · run_comparison.py<br/>make_walkthrough.py · measure_inventory.py"| tools
-    tools -->|"writes the charts"| docs
-    docs --> pages
-```
+One input, fetched on demand and never committed:
 
 ```bash
-python3 tools/fetch_data.py      # -> tools/data/              the Crypto Lake sample
-python3 tools/fetch_repo.py      # -> deps/RL-Market-Making/   the analysed repo @ 55ee16d
+uv run python tools/fetch_data.py      # -> tools/data/   the Crypto Lake sample, 315 MB
 ```
 
-Neither is committed: the sample is not ours to redistribute, and the analysed
-repository is a third-party project (its strategy code, simulator and two shipped
-Q-tables are read from the clone, never modified). Both directories are git-ignored,
-so `git add -A` cannot pick them up. `tools/repo.py` is the one place that resolves
-the clone; the scripts that need the data resolve `tools/data/` relative to `tools/`.
-Reading the site needs neither: `mkdocs build` reads `docs/` and `mkdocs.yml` only.
+The sample is Crypto Lake's free sample and is not ours to redistribute, so
+`tools/data/` is git-ignored. **Nothing else is needed** — no other repository, no
+clone. Reading the site needs even less: `mkdocs build` reads `docs/` and
+`mkdocs.yml` only.
 
 ## Reproduce a chart
 
-The scripts need `numpy`, `pyarrow` and `matplotlib` (`pandas` and `scipy` for the
-comparison run). The ones that import the analysed repository also need
-`PYTHONDONTWRITEBYTECODE=1`, so Python never writes `__pycache__` into it.
+`pyproject.toml` defines everything: the site's dependencies, the checks' dependencies
+(the `dev` group), the test layout and the type-check. [uv](https://docs.astral.sh/uv/)
+reads it; `uv.lock` is committed.
 
 ```bash
-python3 tools/fetch_data.py                       # the day's data
-MPLBACKEND=Agg python3 tools/make_trades_figures.py   # the trades page's chart
+uv sync                                    # .venv from uv.lock
+uv run python tools/fetch_data.py          # the day's data, 315 MB
+uv run python tools/make_trades_figures.py # the trades page's chart
+uv run pytest                              # 22 tests: Python vs SQL vs hand-computed
+uv run mypy tools                          # the calculation is typed
+uv run python -m datastudy.fixture --csv /tmp  # the 5-row worked example as CSV
+uv run python tools/check_contrast.py      # the figure palette, measured
 ```
 
-Every page ends with the commands for its own numbers.
+The scripts need `numpy`, `pyarrow` and `matplotlib`; `duckdb` for the SQL. Every
+page ends with the commands for its own numbers.
 
 ## Provenance and licence
 
-- The analysed repository is a public GitHub project, cloned read-only: no local
-  modifications, and no file inside it was written to. The notes quote short
-  excerpts and line references for review purposes, and reproduce no figure from it.
 - The market data is Crypto Lake's free sample, fetched from their public bucket at
   read time — not redistributed here.
 - **Prose and figures** (`docs/`) are licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
@@ -98,10 +96,10 @@ Every page ends with the commands for its own numbers.
 ## Build the site
 
 ```bash
-pip install -r requirements.txt   # mkdocs-material
-mkdocs serve                      # http://127.0.0.1:8000/
-mkdocs build --strict             # HTML into site/
+uv sync                           # installs mkdocs-material too
+uv run mkdocs serve               # http://127.0.0.1:8000/
+uv run mkdocs build --strict      # HTML into site/
 ```
 
-The site is published by GitHub Actions on every push to `main`
+Published by GitHub Actions on every push to `main`
 (`.github/workflows/pages.yml`; repository setting: Pages → Source → GitHub Actions).

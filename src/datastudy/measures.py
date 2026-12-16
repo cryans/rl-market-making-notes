@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""The calculations.
+
+Pure functions over the types in `schema.py`: no paths, no file handling, no bare
+arrays. `load.py` reads the parquet; this module only reduces what it produced.
+
+The four published measures are `spread_and_mid`, `mid_moves`, `depth_at_row` and
+`minute_volume`. `depth_curve`, `minute_bins`, `book_cadence` and `trade_cadence`
+produce the series the charts draw and the numbers the pages quote; the measures are
+reductions of them, so a chart and a sentence cannot disagree.
+
+`tools/sql_measures.py` computes the same four measures in SQL and returns the same
+result types. `tools/test_measures.py` asserts that the two agree — and that both
+are right, against a fixture worked out by hand.
+
+Every float is **unrounded**, so the comparison between implementations is not
+hidden by rounding. The pages round.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from datastudy.schema import (BookCadence, BookSeries, BookSnapshot, DepthAtRow, DepthCurve,
+                    DepthCurveSide, MidMoves, MinuteBins, MinuteVolume, SpreadAndMid,
+                    TradeCadence, TradeSeries)
+
+DAY_START_NS: int = 1664582400000000000      # 2022-10-01 00:00:00 UTC
+DAY_END_NS: int = 1664668800000000000        # 2022-10-02 00:00:00 UTC
+MINUTE_NS: int = 60 * 10**9
+MINUTES_PER_DAY: int = 1440
+
+# The median spread of the real day: the reference the "did it move over the
+# spread" percentages are measured against.
+SPREAD_REF_USD: float = 0.41
+
+TARGETS_BTC: tuple[float, ...] = (0.5, 1.0, 2.0)
+
+
+# ================================================================== the series
+
+def minute_bins(trades: TradeSeries) -> MinuteBins:
+    """The tape in one-minute bins of the day.
+
+    Rows stamped outside the day are **excluded**, not clipped: the file carries
+    nine at 2022-09-30 23:59:59.989, and clipping them into minute 0 makes minute 0
+    disagree with the SQL, which filters them out.
+    """
+    ts = trades.ts_ns
+    in_day = (ts >= DAY_START_NS) & (ts < DAY_END_NS)
+    idx = ((ts[in_day] - DAY_START_NS) // MINUTE_NS).astype(np.int64)
+
+    amount = trades.amount_btc[in_day]
+    price = trades.price_usd[in_day]
+    vol = np.bincount(idx, weights=amount, minlength=MINUTES_PER_DAY)
+    prints = np.bincount(idx, minlength=MINUTES_PER_DAY)
+    notional = np.bincount(idx, weights=amount * price, minlength=MINUTES_PER_DAY)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        vwap = np.where(vol > 0, notional / np.maximum(vol, 1e-12), np.nan)
+
+    return MinuteBins(vol_btc=vol, prints=prints, vwap_usd=vwap, in_day=in_day)
+
+
+def depth_curve(snapshot: BookSnapshot, row: int = 0) -> DepthCurve:
+    """One row's ladder, walked outwards from the touch.
+
+    `dist_usd` is always positive; the chart negates the bid side so the two curves
+    straddle the mid and the gap at zero is the spread.
+    """
+    mid = snapshot.mid_usd
+
+    def side(levels: tuple) -> DepthCurveSide:
+        price = np.array([lv.price_usd for lv in levels], dtype=float)
+        size = np.array([lv.size_btc for lv in levels], dtype=float)
+        return DepthCurveSide(price_usd=price, size_btc=size,
+                              dist_usd=np.abs(price - mid), cum_btc=np.cumsum(size))
+
+    return DepthCurve(row=row, ts_ns=snapshot.ts_ns, mid_usd=mid,
+                      spread_usd=snapshot.spread_usd,
+                      bid=side(snapshot.bids), ask=side(snapshot.asks))
+
+
+# ================================ the four published measures (reductions)
+
+def spread_and_mid(book: BookSeries) -> SpreadAndMid:
+    """Spread and mid over the day's snapshots."""
+    spread, mid = book.spread_usd, book.mid_usd
+    return SpreadAndMid(
+        snapshots=len(book),
+        spread_median_usd=float(np.median(spread)),
+        spread_mean_usd=float(spread.mean()),
+        spread_p90_usd=float(np.percentile(spread, 90)),
+        spread_p99_usd=float(np.percentile(spread, 99)),
+        spread_max_usd=float(spread.max()),
+        pct_le_half_usd=float(100 * (spread <= 0.5).mean()),
+        mid_mean_usd=float(mid.mean()),
+    )
+
+
+def mid_moves(book: BookSeries, seconds: int, threshold_usd: float = SPREAD_REF_USD) -> MidMoves:
+    """How far the mid moves over `seconds`, and how often that beats the threshold.
+
+    The horizon is an **asof** join: for each snapshot, the first snapshot at or
+    after `t + seconds`. A snapshot with no later one inside the file is dropped,
+    which is what the SQL's `ASOF JOIN` does too.
+    """
+    ts, mid = book.ts_ns, book.mid_usd
+    j = np.searchsorted(ts, ts + np.int64(int(seconds) * 10**9), side="left")
+    keep = j < ts.size
+    move = np.abs(mid[j[keep]] - mid[keep])
+
+    return MidMoves(
+        seconds=int(seconds),
+        threshold_usd=float(threshold_usd),
+        windows=int(move.size),
+        median_usd=float(np.median(move)),
+        p90_usd=float(np.percentile(move, 90)),
+        p99_usd=float(np.percentile(move, 99)),
+        worst_usd=float(move.max()),
+        pct_ge_threshold=float(100 * (move >= threshold_usd).mean()),
+    )
+
+
+def depth_at_row(snapshot: BookSnapshot, row: int = 0,
+                 targets: tuple[float, ...] = TARGETS_BTC) -> DepthAtRow:
+    """How far from the mid you must go to fill each target, walking the book.
+
+    This is the **step** definition: the distance to the first price level at which
+    the cumulative resting size reaches the target. Linear interpolation between
+    levels gives a different — and wrong — answer for a book you walk, not average.
+    """
+    curve = depth_curve(snapshot, row)
+
+    def distances(side: DepthCurveSide) -> tuple[float, ...]:
+        return tuple(float(side.dist_usd[int(np.searchsorted(side.cum_btc, target))])
+                     for target in targets)
+
+    return DepthAtRow(row=row, mid_usd=curve.mid_usd, targets_btc=tuple(targets),
+                      bid_usd=distances(curve.bid), ask_usd=distances(curve.ask))
+
+
+def minute_volume(bins: MinuteBins) -> MinuteVolume:
+    """BTC traded per minute over the day, and the busiest minute."""
+    present = bins.present
+    vol = bins.vol_btc
+    busiest = int(np.argmax(vol))
+
+    return MinuteVolume(
+        n_minutes=int(present.sum()),
+        vol_median_btc=float(np.median(vol[present])),
+        vol_mean_btc=float(vol[present].mean()),
+        vol_max_btc=float(vol.max()),
+        busiest_minute=f"{busiest // 60:02d}:{busiest % 60:02d}",
+        fewest_prints=int(bins.prints[present].min()),
+    )
+
+
+# ====================================================== the data-quality series
+
+def book_cadence(book: BookSeries) -> BookCadence:
+    """What the book file keeps of the raw exchange stream."""
+    gaps = book.gaps_ms
+    step = np.diff(book.sequence_number)
+    lag = book.lag_ms
+    return BookCadence(
+        n=len(book),
+        gap_median_ms=float(np.median(gaps)),
+        gap_p99_ms=float(np.percentile(gaps, 99)),
+        gap_max_ms=float(gaps.max()),
+        share_within_1ms=float(100 * (np.abs(gaps - 100) <= 1).mean()),
+        share_at_100ms=float(100 * (np.round(gaps, 3) == 100.0).mean()),
+        share_at_101ms=float(100 * (np.round(gaps, 3) == 101.0).mean()),
+        step_median=float(np.median(step)),
+        step_mean=float(step.mean()),
+        step_max=float(step.max()),
+        lag_median_ms=float(np.median(lag)),
+        lag_p99_ms=float(np.percentile(lag, 99)),
+        retained_pct=float(100 * len(book)
+                           / (book.sequence_number[-1] - book.sequence_number[0])),
+    )
+
+
+def trade_cadence(trades: TradeSeries) -> TradeCadence:
+    """Print timing and the vendor lag on the tape."""
+    gaps = trades.gaps_ms
+    lag = trades.lag_ms
+    return TradeCadence(
+        n=len(trades),
+        gap_median_ms=float(np.median(gaps)),
+        gap_p99_ms=float(np.percentile(gaps, 99)),
+        share_gap_le_1ms=float(100 * (gaps <= 1).mean()),
+        lag_median_ms=float(np.median(lag)),
+        lag_p99_ms=float(np.percentile(lag, 99)),
+        distinct_ts=int(np.unique(trades.ts_ns).size),
+    )

@@ -1,0 +1,64 @@
+# One file defines the project.
+#
+#     uv sync                 # .venv from uv.lock, and this package installed in it
+#     uv run pytest           # the checks
+#     uv run mypy tools       # the calculation is typed
+#     uv run mkdocs serve     # read the site
+#
+# It is a src-layout package: the calculation lives in src/datastudy/, the charts and
+# the data fetch are scripts in tools/, and the checks are in tests/.
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "datastudy"
+version = "0.1.0"
+description = "A study of one day of Binance BTC/USDT market data: what the file is, what it can support, and what it cannot."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+
+dependencies = [
+    "mkdocs-material==9.8.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "duckdb>=1.0",
+    "numpy>=2",
+    "pyarrow>=18",
+    "matplotlib>=3.9",
+    "mypy>=1.11",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/datastudy"]
+
+# The checks are in tests/ and import `datastudy` as an installed package — no
+# sys.path games.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+# mypy checks the calculation, not the plotting scripts: the types live in
+# datastudy/schema.py, datastudy/load.py is the only module that reads parquet, and
+# datastudy/measures.py is pure functions over those types.
+[tool.mypy]
+python_version = "3.12"
+files = ["src", "tools", "tests"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = [
+    "datastudy.schema",
+    "datastudy.load",
+    "datastudy.measures",
+    "datastudy.sql_measures",
+    "datastudy.fixture",
+]
+disallow_untyped_defs = true
+check_untyped_defs = true

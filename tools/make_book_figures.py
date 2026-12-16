@@ -25,6 +25,7 @@ import pyarrow.parquet as pq
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import figure_style as fs  # noqa: E402
+from datastudy import load, measures  # noqa: E402
 
 BOOK = (HERE / "data" / "sample.crypto.lake" / "book" / "exchange=BINANCE"
         / "symbol=BTC-USDT" / "dt=2022-10-01" / "1.snappy.parquet")
@@ -43,14 +44,11 @@ def read(cols, rows=None):
 
 
 def load_row(row: int):
-    cols = ["timestamp"] + [f"bid_{i}_{f}" for i in range(LEVELS) for f in ("price", "size")] \
-        + [f"ask_{i}_{f}" for i in range(LEVELS) for f in ("price", "size")]
-    d = read(cols, rows=[row])
-    bp = np.array([d[f"bid_{i}_price"][0] for i in range(LEVELS)])
-    bs = np.array([d[f"bid_{i}_size"][0] for i in range(LEVELS)])
-    ap = np.array([d[f"ask_{i}_price"][0] for i in range(LEVELS)])
-    as_ = np.array([d[f"ask_{i}_size"][0] for i in range(LEVELS)])
-    return bp, bs, ap, as_, d["timestamp"][0]
+    """One row's ladder, from `load.snapshot` and `measures.depth_curve` — the same
+    object the published depth numbers are computed from."""
+    snap = load.snapshot(BOOK, row)
+    c = measures.depth_curve(snap, row)
+    return c.bid.price_usd, c.bid.size_btc, c.ask.price_usd, c.ask.size_btc, c.ts_ns
 
 
 def chart_ladder(bp, bs, ap, as_, ts):
@@ -100,30 +98,36 @@ def chart_ladder(bp, bs, ap, as_, ts):
     print("wrote", out.name)
 
 
-def chart_cumulative(bp, bs, ap, as_):
-    """The classic depth chart: BTC available within X USD of the mid."""
+def chart_cumulative(c):
+    """The classic depth chart: BTC available within X USD of the mid.
+
+    `c` is a `measures.depth_curve` result — the distances and cumulative sizes are
+    the ones the published numbers are read from, not a second cumsum.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fs.apply(plt)
-    mid = (bp[0] + ap[0]) / 2
     fig, ax = plt.subplots(figsize=(10.0, 5.0), dpi=150)
-    # cumulative from the touch outwards
-    bcum = np.cumsum(bs)
-    acum = np.cumsum(as_)
-    ax.plot(bp - mid, bcum, color=fs.GREEN, lw=1.6, label="bids — cumulative BTC")
-    ax.plot(ap - mid, acum, color=fs.RED, lw=1.6, label="asks — cumulative BTC")
-    ax.fill_between(bp - mid, 0, bcum, color=fs.GREEN, alpha=0.12, lw=0)
-    ax.fill_between(ap - mid, 0, acum, color=fs.RED, alpha=0.12, lw=0)
+    # cumulative from the touch outwards, straight from the measure. `dist` is an
+    # absolute distance, so the bid side is negated: bids sit left of the mid and
+    # the gap between the two curves at zero is the spread.
+    bcum, bdist = c.bid.cum_btc, c.bid.dist_usd
+    acum, adist = c.ask.cum_btc, c.ask.dist_usd
+    ax.plot(-bdist, bcum, color=fs.GREEN, lw=1.6, label="bids — cumulative BTC")
+    ax.plot(adist, acum, color=fs.RED, lw=1.6, label="asks — cumulative BTC")
+    ax.fill_between(-bdist, 0, bcum, color=fs.GREEN, alpha=0.12, lw=0)
+    ax.fill_between(adist, 0, acum, color=fs.RED, alpha=0.12, lw=0)
     ax.axvline(0, color=fs.GREY, ls=":", lw=1.0)
     ax.annotate("mid", xy=(0, bcum.max() * 0.96), xytext=(0.05, bcum.max() * 0.9),
                 fontsize=9, color=fs.GREY)
-    for side, cum, px, col in (("bid", bcum, bp, fs.GREEN), ("ask", acum, ap, fs.RED)):
+    for side, cum, dist, sign, col in (("bid", bcum, bdist, -1.0, fs.GREEN),
+                                       ("ask", acum, adist, +1.0, fs.RED)):
         # where does the cumulative reach 1 BTC?
         k = int(np.searchsorted(cum, 1.0))
         if k < len(cum):
-            ax.annotate(f"1 BTC within {abs(px[k]-mid):.2f} USD", xy=(px[k]-mid, cum[k]),
-                        xytext=(px[k]-mid + (0.15 if side == "ask" else -0.15), cum[k] * 0.8),
+            ax.annotate(f"1 BTC within {dist[k]:.2f} USD", xy=(sign * dist[k], cum[k]),
+                        xytext=(sign * dist[k] + (0.15 if side == "ask" else -0.15), cum[k] * 0.8),
                         ha="left" if side == "ask" else "right", fontsize=8, color=col,
                         arrowprops=dict(arrowstyle="->", color=col, lw=0.8))
     ax.set_xlabel("distance from the mid (USD)")
@@ -138,7 +142,7 @@ def chart_cumulative(bp, bs, ap, as_):
     fig.savefig(out)
     plt.close(fig)
     print("wrote", out.name)
-    return bcum, acum, bp, ap, mid
+    return c
 
 
 def chart_heatmap(ts_all):
@@ -255,19 +259,20 @@ def chart_heatmap_binned(ts_all, band=2.0, binw=0.1):
 def main() -> int:
     IMG.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    bp, bs, ap, as_, ts = load_row(ROW)
-    ts_all = pq.read_table(BOOK, columns=["timestamp"]).column("timestamp").to_numpy()
+    snap = load.snapshot(BOOK, ROW)
+    c = measures.depth_curve(snap, ROW)
+    bp, bs, ap, as_, ts = c.bid.price_usd, c.bid.size_btc, c.ask.price_usd, c.ask.size_btc, c.ts_ns
+    ts_all = load.book_series(BOOK).ts_ns
     chart_ladder(bp, bs, ap, as_, ts)
-    bcum, acum, bp2, ap2, mid = chart_cumulative(bp, bs, ap, as_)
+    chart_cumulative(c)
     chart_heatmap(ts_all)
     chart_heatmap_binned(ts_all)
-    # numbers for the page text
-    print(f"\nrow {ROW}: mid {mid:,.2f}, spread {ap[0]-bp[0]:.2f}")
-    for label, cum, px in (("bids", bcum, bp), ("asks", acum, ap)):
-        for target in (0.5, 1.0, 2.0):
-            k = int(np.searchsorted(cum, target))
-            if k < len(cum):
-                print(f"  {label}: {target:g} BTC available within {abs(px[k]-mid):.2f} USD of mid")
+    # numbers for the page text — from the measure, not recomputed here
+    print(f"\nrow {ROW}: mid {c.mid_usd:,.2f}, spread {c.spread_usd:.2f}")
+    d = measures.depth_at_row(snap, ROW)
+    for label, distances in (("bids", d.bid_usd), ("asks", d.ask_usd)):
+        for target, dist in zip(d.targets_btc, distances):
+            print(f"  {label}: {target:g} BTC available within {dist:.2f} USD of mid")
     print(f"  best ask {as_[0]:.5f} BTC vs the rung behind it {as_[1]:.5f} BTC")
     return 0
 

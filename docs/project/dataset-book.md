@@ -1,10 +1,9 @@
 # The book table — the order book
 
-One of the two tables the analysed repository reads. This page is about the
-**book**: what a row is, how to read it, what it can and cannot tell you.
+The order book: what a row is, how to read it, what it can and cannot tell you.
 
 The other table is [the trades table](dataset-trades.md); the overview of both is
-[The dataset](the-dataset.md).
+[The dataset](dataset.md).
 
 | | |
 | --- | --- |
@@ -13,7 +12,6 @@ The other table is [the trades table](dataset-trades.md); the overview of both i
 | Rows | **863,465** |
 | One row | a **snapshot** of the top **20 price levels per side**, taken every **100 ms** |
 | Columns | 83: `timestamp`, `receipt_timestamp`, `sequence_number`, then 80 level columns |
-| Used by the repo | yes — `utils/load_data.py:11`, `table="book"`, 5 of the 20 levels |
 
 ## What one row is
 
@@ -148,10 +146,12 @@ So: a **regular 10-per-second sample of a much busier stream**, not tick data.
 
 ![Snapshot cadence and events skipped per snapshot](../img/dataset-distributions.png)
 
-For the analysed repository that means the agent's information clock is **100 ms**,
-so its carefully modelled `EXECUTION_DELAY = 1e-8` and `MARKET_EVENT_DELAY = 1e-6`
-(10 ns and 1 µs) are four to five orders of magnitude below the sampling interval —
-modelled carefully, and immaterial. A 1 s or 10 s mark-out is 10 or 100 snapshots.
+**What that means for any analysis built on it.** The smallest interval this table
+can resolve is 100 ms: the shortest measurable move, the fastest quote update, and
+the finest mark-out are all one snapshot. A 1 s or 10 s mark-out is 10 or 100
+snapshots, and anything faster than 100 ms cannot be measured in this file at all —
+which makes it unfit for any question about latency, queue position or sub-second
+reaction, no matter how well posed.
 
 ## What the day looks like in this table
 
@@ -167,21 +167,29 @@ modelled carefully, and immaterial. A 1 s or 10 s mark-out is 10 or 100 snapshot
 
 ![The sample day: mid price, spread, trades per minute, depth](../img/dataset-day.png)
 
-## How the analysed repo loads it
+## Reading it
 
-- `utils/load_data.py:11` — `lakeapi.load_data(table="book", start=2022-10-01,
-  end=2022-10-02, symbols=["BTC-USDT"], exchanges=["BINANCE"])`, then
-  `max_depth=5`: it keeps **5 of the 20 levels** (`books.filter(regex="ask_[0-9]+_price").values[:, :max_depth]`).
-- Each row becomes an `OrderBook(exchange_ts, receive_ts, asks, bids)` of
-  `(price, size)` tuples (`environment/env.py:33`), then wrapped in a
-  `MarketEvent` by `compute_market_event` and interleaved with the trades.
-- `environment/env.py:187` reads `bids[0][0]` / `asks[0][0]` for the best prices,
-  and `:88–96` builds the per-level lists — where the `level[0]`/`level[1]` typo
-  makes `asks_volume` and `bids_volume` come out as **prices**
-  ([Findings §1](../assessment/findings.md#imbalance-from-prices)).
-- The `exchange`/`symbol` columns the loader drops are **partition columns**
-  added by the reader; `lakeapi` also renames `timestamp`→`origin_time` and
-  `receipt_timestamp`→`received_time` ([The dataset](the-dataset.md#full-schema)).
+Read only the columns you need — the full table is 863k rows × 83 columns:
+
+```python
+import pyarrow.parquet as pq
+t = pq.read_table(BOOK, columns=["timestamp", "bid_0_price", "ask_0_price"])
+```
+
+Three things worth knowing before you rely on the columns:
+
+- **`timestamp` and `receipt_timestamp` are int64 nanoseconds** since the epoch:
+  exchange time, then the vendor's. Their difference is the vendor lag — median
+  4.65 ms, p99 7.27 ms ([the day's statistics](#what-the-day-looks-like-in-this-table)).
+- **`exchange`, `symbol` and `dt` are partition columns**, added by the reader
+  (`pyarrow.dataset` with `partitioning="hive"`), not columns in the file. Read one
+  object and they are absent; read the directory as a dataset and they appear. A
+  loader that renames them away cannot say which day a row belongs to —
+  `lakeapi`, for one, renames `timestamp`→`origin_time` and
+  `receipt_timestamp`→`received_time` ([The dataset](dataset.md#full-schema)).
+- **The 20 levels are ordered outwards from the touch**, so level 0 is the best
+  bid/ask and `np.cumsum` over the sizes is the depth curve. Nothing in the file
+  says so; it is the one structural assumption everything else rests on.
 
 ## What this table cannot tell you
 
@@ -189,8 +197,9 @@ modelled carefully, and immaterial. A 1 s or 10 s mark-out is 10 or 100 snapshot
   are in that queue, is not in a 10 Hz snapshot.
 - **What happened between two samples.** ~80 events per 100 ms are gone.
 - **Fills against your own order.** The book says where liquidity *is*; whether
-  your order would have traded, and at what price, is the simulator's assumption
-  ([The simulator](../mechanics/simulator.md#the-fill-rules)).
+  your order would have traded, and at what price, is an assumption you bring, not
+  a fact in the file. This data can tell you the state of the book; it cannot tell
+  you what would have happened to you.
 
 ## Draw the depth curve yourself
 

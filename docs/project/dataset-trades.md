@@ -1,11 +1,11 @@
 # The trades table — what actually traded
 
-One of the two tables the analysed repository reads. **One chart tells the whole
-story of this dataset** — the day as the tape saw it — and below it are the rows
-that chart is built from and the code that reproduces every number on this page.
+Printed trades. **One chart tells the whole story of this dataset** — the day as
+the tape saw it — and below it are the rows that chart is built from and the code
+that reproduces every number on this page.
 
 The other table is [the book table](dataset-book.md); the overview of both is
-[The dataset](the-dataset.md).
+[The dataset](dataset.md).
 
 | | |
 | --- | --- |
@@ -14,7 +14,6 @@ The other table is [the book table](dataset-book.md); the overview of both is
 | Rows | **2,190,208** |
 | One row | **one executed trade** — somebody's order met somebody else's |
 | Columns | `side`, `amount`, `price`, `id`, `timestamp`, `receipt_timestamp` |
-| Used by the repo | yes — `utils/load_data.py:58`, `table="trades"` |
 
 ## The day as the tape saw it
 
@@ -171,9 +170,11 @@ MPLBACKEND=Agg MPLCONFIGDIR=/tmp/mplc \
 **What "volume" means here:** the `amount` column of every print, added up — 165,625
 BTC, times the day's average price ≈ 3.2 bn USD. It is arithmetic on one column, not
 an exchange statistic: the median print is **0.0100 BTC (193 USD)** and the largest
-single print **39.85 BTC (770,000 USD)**. For scale, the robot's own order is
-**0.001 BTC (19 USD)** — a tenth of a median print; at 318,405 fills a day it trades
-≈ 318 BTC, **0.19 %** of the day.
+single print **39.85 BTC (770,000 USD)**, while the top 1 % of prints (≥ 1.11 BTC) carry
+**23.6 %** of the day's volume. For scale, a retail-sized order of **0.001 BTC
+(19 USD)** is a tenth of the median print — which is why the print-size
+distribution matters more than the average: 84.9 % of prints are ≤ 0.1 BTC but they
+carry only 16.9 % of the volume.
 
 Two things this table adds to the chart: the prints are **event-driven**, not on
 the book's 100 ms [grid](dataset-book.md#the-10-hz-grid) — 52 % of the gaps between
@@ -183,27 +184,28 @@ about a fifth of the prints land **inside the spread**, at a price between the b
 bid and the best ask. Those are the trades a market maker's own resting order
 competes with.
 
-## How the analysed repo loads it
+## Reading it
 
-- `utils/load_data.py:58` — `lakeapi.load_data(table="trades", …)`, keeping
-  `["origin_time", "received_time", "side", "price", "quantity"]` (the `quantity`
-  column is called `amount` in the file; `lakeapi` renames it).
-- Each row becomes a `Trade(exchange_ts, receive_ts, side, price, quantity)`
-  (`environment/env.py:25`), then a `MarketEvent` in
-  `compute_market_event` (`utils/load_data.py:82`), which sorts books and trades
-  together on `(exchange_ts, receive_ts)`.
-- The simulator uses a print to fill **resting** orders: a `sell` print at price
-  *P* fills any of your bids at or above *P*; a `buy` print fills your asks at or
-  below it (`environment/env.py:328–334`). Those fills are labelled
-  `execute="TRADE"` — the only kind the agent's own inventory counter reacts to
-  ([Findings §5](../assessment/findings.md#book-fills)).
-- **Size is not read anywhere.** The fill rule fills the robot's whole 0.001 BTC
-  order against any print of any size, so `amount` enters the simulator only as the
-  BTC the volume bars above are made of — never as a limit on a fill
-  ([What this assumes](../assessment/assumptions-and-open-issues.md)).
-- Note the 9 rows at the top of the file stamped `2022-09-30 23:59:59.989`: the
-  partition is cut on a slightly different clock than `timestamp`. They are the
-  reason the minute bins above need a `clip`.
+```python
+import pyarrow.parquet as pq
+t = pq.read_table(TRADES, columns=["timestamp", "amount", "price"])
+```
+
+Four things worth knowing before you rely on the columns:
+
+- **`side` is the aggressor's side**, not the maker's: `buy` means someone lifted
+  the offer. There is no maker/taker flag beyond which side crossed, and no account
+  or aggressor id — see [what this table cannot tell you](#what-this-table-cannot-tell-you).
+- **The two timestamps are the exchange's and the vendor's**, in int64 nanoseconds;
+  their difference is the vendor lag — median 5.09 ms, p99 42 ms.
+- **Nine rows are stamped before the day.** They sit at `2022-09-30 23:59:59.989`:
+  the partition is cut on a slightly different clock than `timestamp`, which is why
+  the minute bins above need a `clip`. In SQL the same rows are why you need a
+  `WHERE` — without it there are 1,441 minutes in a one-day file
+  ([per-minute volume, checked](checks/minute-volume.md)).
+- **Size is not a fill limit.** This table records what two other parties did; it
+  has no notion of your order. "A 0.0001 BTC print would fill my 0.001 BTC order"
+  is an assumption you are adding, not a fact in the file.
 
 ## What this table cannot tell you
 

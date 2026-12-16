@@ -25,17 +25,16 @@ import pyarrow.parquet as pq
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import figure_style as fs  # noqa: E402
+from datastudy import load, measures  # noqa: E402
+from datastudy.schema import MinuteBins  # noqa: E402
 
 TRADES = (HERE / "data" / "sample.crypto.lake" / "trades" / "exchange=BINANCE"
           / "symbol=BTC-USDT" / "dt=2022-10-01" / "1.snappy.parquet")
 IMG = HERE.parent / "docs" / "img"
 OUT = HERE / "out"      # set-aside figures: kept out of docs/, never published
 
-ROBOT = 0.001           # the notebook's TRADE_SIZE (strategies/*.py default 0.01)
-THRESHOLDS = (0.001, 0.01, 0.1, 1.0)
-DAY0 = 1664582400 * 10**9   # 2022-10-01 00:00:00 UTC, the day the file is labelled with
-MIN = 60 * 10**9            # 1-minute bins
-MINUTES = 1440
+SIZES = (0.001, 0.01, 0.1, 1.0)     # order sizes worth quoting the shares at
+ORDER_SIZE = 0.001                  # a small retail order, for scale
 
 
 class SizeCurve:
@@ -73,7 +72,7 @@ def chart_size_curve(c: SizeCurve) -> None:
     xs = np.logspace(np.log10(c.s[0]), np.log10(c.s[-1]), 1200)
     prints = np.array([c.share(x)[0] for x in xs])
     volume = np.array([c.share(x)[1] for x in xs])
-    p_robot, v_robot = c.share(ROBOT)
+    p_ord, v_ord = c.share(ORDER_SIZE)
     top5_start, top5_share = c.start_of_top(0.05), c.top_share(0.05)
     top5_at = c.share(top5_start)[1]
 
@@ -83,17 +82,17 @@ def chart_size_curve(c: SizeCurve) -> None:
     ax.plot(xs, prints, color=fs.BLUE, lw=1.8, label="share of prints")
     ax.plot(xs, volume, color=fs.AMBER, lw=1.8, label="share of the BTC volume")
 
-    # the one marker: the robot's own order
-    ax.axvline(ROBOT, color=fs.GREY, ls=":", lw=1.1)
-    ax.plot([ROBOT], [p_robot], "o", color=fs.BLUE, ms=5)
-    ax.plot([ROBOT], [v_robot], "o", color=fs.AMBER, ms=5)
-    ax.annotate("", xy=(ROBOT, p_robot), xytext=(ROBOT, v_robot),
+    # the one marker: a small retail order, for scale
+    ax.axvline(ORDER_SIZE, color=fs.GREY, ls=":", lw=1.1)
+    ax.plot([ORDER_SIZE], [p_ord], "o", color=fs.BLUE, ms=5)
+    ax.plot([ORDER_SIZE], [v_ord], "o", color=fs.AMBER, ms=5)
+    ax.annotate("", xy=(ORDER_SIZE, p_ord), xytext=(ORDER_SIZE, v_ord),
                 arrowprops=dict(arrowstyle="<->", color=fs.GREY, lw=1.4))
     # The label sits at the top of the marker line, where nothing else is drawn:
     # the two curves only reach the top band beyond 10 BTC (prints) / 20 BTC (volume).
-    ax.text(ROBOT * 1.1, 98,
-            f"the robot's own order — {ROBOT} BTC\n"
-            f"{p_robot:.1f} % of prints, {v_robot:.1f} % of the volume",
+    ax.text(ORDER_SIZE * 1.1, 98,
+            f"a {ORDER_SIZE} BTC order, for scale\n"
+            f"{p_ord:.1f} % of prints, {v_ord:.1f} % of the volume",
             fontsize=8, color=fs.TEXT, va="top", ha="left", linespacing=1.5)
 
     # the other end: where the volume actually lives. The text sits inside the
@@ -136,19 +135,19 @@ def chart_size_curve(c: SizeCurve) -> None:
 
 
 class DayBins:
-    """The day in 1-minute bins: traded price, volume, prints.
+    """The day in 1-minute bins — a view over `measures.minute_series`.
 
-    One bin per minute of 2022-10-01 (UTC), 1,440 of them, no empty minutes. The nine
-    prints the file stamps 2022-09-30 23:59:59.989 fall in minute 0.
+    Nothing is computed here: the bins, the print counts and the VWAP all come from
+    the measure, so the chart and the published numbers cannot disagree. Note the
+    nine prints the file stamps 2022-09-30 23:59:59.989 are **excluded** by the
+    measure; an earlier version of this chart clipped them into minute 0.
     """
 
-    def __init__(self, ts: np.ndarray, amount: np.ndarray, price: np.ndarray):
-        i = np.clip((ts - DAY0) // MIN, 0, MINUTES - 1)
-        self.volume = np.bincount(i, weights=amount, minlength=MINUTES)
-        self.prints = np.bincount(i, minlength=MINUTES)
-        notional = np.bincount(i, weights=amount * price, minlength=MINUTES)
-        self.vwap = notional / np.maximum(self.volume, 1e-12)
-        self.hours = np.arange(MINUTES) / 60.0
+    def __init__(self, bins: MinuteBins):
+        self.volume = bins.vol_btc
+        self.prints = bins.prints
+        self.vwap = bins.vwap_usd
+        self.hours = np.arange(bins.minutes) / 60.0
 
 
 def chart_day_view(d: DayBins) -> None:
@@ -204,12 +203,13 @@ def chart_day_view(d: DayBins) -> None:
 
 
 def main() -> int:
-    t = pq.read_table(TRADES, columns=["timestamp", "amount", "price"])
-    amount = t.column("amount").to_numpy()
-    c = SizeCurve(amount)
+    tape = load.trade_series(TRADES)
+    c = SizeCurve(tape.amount_btc)
     chart_size_curve(c)
-    d = DayBins(t.column("timestamp").to_numpy(), amount, t.column("price").to_numpy())
+    bins = measures.minute_bins(tape)
+    d = DayBins(bins)
     chart_day_view(d)
+    mv = measures.minute_volume(bins)
     print(f"\nper minute: prints {d.prints.min()}–{d.prints.max()}, "
           f"volume {d.volume.min():.0f}–{d.volume.max():.0f} BTC, "
           f"vwap {d.vwap.min():,.0f}–{d.vwap.max():,.0f} USD")
@@ -221,12 +221,12 @@ def main() -> int:
     hourly = d.volume.reshape(24, 60).sum(axis=1)
     print("  BTC by hour: " + " ".join(f"{v:.0f}" for v in hourly))
 
+    print(f"\npublished measure: {mv}")
     print(f"\n{c.n:,} prints, {c.vol:,.3f} BTC, median {np.median(c.s):.5f}, "
           f"mean {c.s.mean():.3f}, max {c.s.max():.2f}, min {c.s[0]:g}")
-    for t in THRESHOLDS:
+    for t in SIZES:
         p, v = c.share(t)
         print(f"  <= {t:>6} BTC: {p:5.1f} % of prints, {v:5.1f} % of volume")
-    print(f"  prints bigger than the robot's order: {100 - c.share(ROBOT)[0]:.1f} %")
     for f in (0.05, 0.01, 0.001):
         print(f"  the top {f*100:g} % of prints (>= {c.start_of_top(f):.2f} BTC) "
               f"carry {c.top_share(f):.1f} % of the volume")

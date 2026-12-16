@@ -2,17 +2,15 @@
 # read the site. `python3 tools/fetch_data.py` puts it back (315 MB).
 tools/data/
 
-# The analysed repository, fetched by `python3 tools/fetch_repo.py` (pinned at
-# 55ee16d). A third-party dependency, never committed.
-deps/
-
 # Regenerable outputs of the measurement harness and of set-aside figures.
 tools/out/
 
 # Built site.
 site/
 
-# Local build state.
+# uv's virtual environment (uv also drops a .gitignore inside it, so this is belt
+# and braces) and the build state.
+.venv/
 __pycache__/
 *.pyc
 tools/.mplcache/

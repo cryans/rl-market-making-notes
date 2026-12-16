@@ -21,6 +21,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 import figure_style
+from datastudy import load, measures
 
 figure_style.apply(plt)
 from figure_style import AMBER, GREEN, RED, BLUE, PURPLE, GREY, DARK  # noqa: E402
@@ -132,17 +133,13 @@ def book_ladder(out_path, levels=20):
 
 def trades_figure(out_path):
     """What the trades table is made of, in four aggregated panels."""
-    tr = pq.read_table(TRADES, columns=["timestamp", "side", "amount", "price"])
-    tts = tr.column("timestamp").to_numpy()
-    amt = tr.column("amount").to_numpy()
-    px = tr.column("price").to_numpy()
-    side = np.array(tr.column("side").to_pylist())
+    tape = load.trade_series(TRADES, with_side=True)
+    tts, amt, px = tape.ts_ns, tape.amount_btc, tape.price_usd
+    side = np.asarray(tape.side)
 
     # prevailing book at each trade, for the "inside the spread" panel
-    b = pq.read_table(BOOK, columns=["timestamp", "bid_0_price", "ask_0_price"])
-    bts = b.column("timestamp").to_numpy()
-    bid = b.column("bid_0_price").to_numpy()
-    ask = b.column("ask_0_price").to_numpy()
+    book = load.book_series(BOOK)
+    bts, bid, ask = book.ts_ns, book.bid_usd, book.ask_usd
     i = np.clip(np.searchsorted(bts, tts, side="right") - 1, 0, len(bts) - 1)
     bidv, askv = bid[i], ask[i]
     inside = ((side == "buy") & (px < askv - 1e-9)) | ((side == "sell") & (px > bidv + 1e-9))
@@ -209,7 +206,7 @@ def trades_figure(out_path):
 
     fig.suptitle("The trades table — 2,190,208 executed prints on 2022-10-01, aggregated",
                  fontsize=12)
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
     fig.savefig(out_path, dpi=110)
     plt.close(fig)
     print("wrote", Path(out_path).name)
@@ -219,31 +216,22 @@ def main() -> int:
     if not BOOK.exists():
         raise SystemExit(f"missing {BOOK} - run tools/fetch_data.py first")
 
-    cols = ["timestamp", "receipt_timestamp", "sequence_number",
-            "bid_0_price", "ask_0_price"] + \
-           [f"bid_{i}_size" for i in range(5)] + [f"ask_{i}_size" for i in range(5)]
-    b = pq.read_table(BOOK, columns=cols)
-    ts = b.column("timestamp").to_numpy()
-    rts = b.column("receipt_timestamp").to_numpy()
-    seq = b.column("sequence_number").to_numpy()
-    bid = b.column("bid_0_price").to_numpy()
-    ask = b.column("ask_0_price").to_numpy()
-    depth5 = sum(b.column(f"bid_{i}_size").to_numpy() for i in range(5)) + \
-             sum(b.column(f"ask_{i}_size").to_numpy() for i in range(5))
-    mid = (bid + ask) / 2.0
-    spread = ask - bid
+    # Every series comes from src/datastudy/measures.py, so the numbers printed at the end
+    # of this script are the same numbers the pages publish — not a second
+    # implementation of them.
+    book = load.book_series(BOOK)
+    ts, rts, seq = book.ts_ns, book.receipt_ts_ns, book.sequence_number
+    depth5, mid, spread = book.depth_btc, book.mid_usd, book.spread_usd
 
-    tr = pq.read_table(TRADES, columns=["timestamp", "receipt_timestamp", "amount", "price"])
-    tts = tr.column("timestamp").to_numpy()
-    tlag = (tr.column("receipt_timestamp").to_numpy() - tts) / 1e6
-    amt = tr.column("amount").to_numpy()
+    tape = load.trade_series(TRADES)
+    tts, amt, px = tape.ts_ns, tape.amount_btc, tape.price_usd
+    bins = measures.minute_bins(tape)
 
     t0 = min(ts[0], tts[0])
     if t0 % DAY:                      # start the axis at the labelled day, not at the
         t0 += DAY - t0 % DAY          # 9 trade rows that cross the midnight boundary
     n = int((max(ts[-1], tts[-1]) - t0) // BIN) + 1     # exactly 1,440 bins, not 1,441
     bi = minute_index(ts, t0)
-    ti = np.clip(minute_index(tts, t0), 0, n - 1)
     hours = np.arange(n) / 60.0
 
     # ---------------- Figure A: the day in four panels ----------------
@@ -264,8 +252,9 @@ def main() -> int:
     ax[0, 1].set_title("Spread — 1-minute mean", fontsize=10)
     ax[0, 1].grid(alpha=0.3)
 
-    ax[1, 0].bar(hours, agg(ti, np.ones_like(amt), n, how="count"),
-                 width=1 / 60.0, color="#48bb78")
+    # straight from the measure: the same bins the published minute-volume
+    # numbers are computed from (the nine pre-day prints are excluded, not clipped)
+    ax[1, 0].bar(hours, bins.prints, width=1 / 60.0, color="#48bb78")
     ax[1, 0].set_ylabel("trades per minute")
     ax[1, 0].set_title("Trade prints — 2,190,208 over the day", fontsize=10)
     ax[1, 0].set_xlabel("hours into 2022-10-01 (UTC)")
@@ -279,7 +268,7 @@ def main() -> int:
 
     fig.suptitle("Crypto Lake sample day — Binance BTC/USDT, 2022-10-01 (real data, 1-minute aggregates)",
                  fontsize=12)
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
     fig.savefig(IMG / "dataset-day.png", dpi=110)
     plt.close(fig)
     print("wrote dataset-day.png")
@@ -332,7 +321,7 @@ def main() -> int:
     ax[1, 1].grid(alpha=0.3)
 
     fig.suptitle("What the sample data is made of — distributions, not scatter", fontsize=12)
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
     fig.savefig(IMG / "dataset-distributions.png", dpi=110)
     plt.close(fig)
     print("wrote dataset-distributions.png")
@@ -349,6 +338,10 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     trades_figure(OUT / "dataset-trades.png")
 
+    cad = measures.book_cadence(book)
+    sm = measures.spread_and_mid(book)
+    mv = measures.minute_volume(bins)
+    print(f"\npublished measures:\n  spread_and_mid {sm}\n  minute_volume  {mv}\n  cadence        {cad}")
     print(f"\nchecks: snapshots {len(ts):,} | trades {len(amt):,} | "
           f"minutes {n:,} | mid mean {mid.mean():,.1f} | spread median {np.median(spread):.3f} | "
           f"lag median {np.median(lag):.2f} ms | gap within 1ms of 100ms {((gaps>=99)&(gaps<=101)).mean():.1%} | "

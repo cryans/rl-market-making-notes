@@ -1,69 +1,87 @@
-# RL-Market-Making — exploration notes
+# One day of BTC/USDT — a data study
 
-**A public repository by Arthur Cosson
-([`CossonArthur`](https://github.com/CossonArthur) on GitHub), which we came
-across on his LinkedIn page** — and an attempt to understand it. These are the
-notes from that attempt: the data it runs on, the code, and what we found in it.
+**Binance BTC/USDT, 2022-10-01**, from Crypto Lake's free sample: **863,465
+order-book snapshots** and **2,190,208 printed trades**. What this data is, what it
+can support, and what it cannot.
 
-!!! note "What these notes are — and are not"
-    **Work in progress.** They were written to show *how we approach a dataset and
-    a codebase*: what we look at first, what we measure, and how we check it. They
-    are not an audit of the author's project and not a judgement call on its value
-    — an exposition, with the measurements left in so they can be checked.
+!!! warning "How this was made — read this first"
+    Written by **Stephen Cryan**, **2026-12-15/16 UTC**, in about **two working days**
+    from a cold start on an unfamiliar dataset, **in collaboration with the DeepSeek
+    LLM**
+    under a harness that fetches the data, computes the numbers and draws the
+    figures. The collaboration is part of the point: this is what one person with
+    the right tooling gets to in two days on a dataset they have never seen.
 
-    The repository is a third party's and was cloned read-only; nothing inside it
-    was modified. Any error in these notes is ours.
+    **What is verified, and how.** Every number on these pages is computed by
+    script from the public sample and is reproducible from the committed code —
+    all five figures regenerate **byte-identically**, and the headline measures are
+    also given in SQL and checked against the Python
+    ([the four measures](project/checks/index.md)). Where
+    something could not be established, the text says so.
+
+    **Scope: the data, and only the data.** This is a study of what is in the file
+    and what can honestly be said from it. I have not formed a view on what a
+    trading model should do with it and I am not offering one — that needs more
+    than two days, and it is a different piece of work. The sample came to my
+    attention through Arthur Cosson's public repository
+    [`RL-Market-Making`](https://github.com/CossonArthur/RL-Market-Making), which
+    reads this day; his project is untouched here, and he is on the panel these
+    notes were written for. The data turned out to deserve the two days on its own.
+    **Any error in these notes is mine.**
 
 | | |
 | --- | --- |
-| Repository | `https://github.com/CossonArthur/RL-Market-Making` — Arthur Cosson's public project, cloned read-only (**not** modified) |
-| Also needs | the analysed repository itself — a dependency, fetched read-only and pinned at `55ee16d` (`python3 tools/fetch_repo.py`) |
-| What it is | A **market-making simulator**: replay one day of real Binance BTC/USDT order-book data, let a robot quote prices all day, and learn by trial and error **how far from the mid price to put its two offers** |
-| Code | ~1,800 lines of Python in 7 modules, 2 notebooks, 2 saved Q-tables |
-| Status | Frozen at commit `55ee16d` (2024-07-02). No tests, no CI, no licence |
-| These notes | Written 2026-12-15 UTC from a static read, the real market data, and targeted experiments. **Work in progress**, and not an audit |
-
-*Paths in these notes are **relative to this repository's root**. Two inputs are
-fetched, never committed: the market data (`python3 tools/fetch_data.py` → `tools/data/`)
-and the analysed repository itself (`python3 tools/fetch_repo.py` → `deps/RL-Market-Making/`,
-pinned at commit `55ee16d`).*
+| Symbol / exchange / day | BTC-USDT, BINANCE, **2022-10-01** |
+| Book snapshots | **863,465** — 20 levels per side, a fixed **10 Hz** grid |
+| Trades | **2,190,208** prints — **165,625 BTC ≈ 3.2 bn USD** |
+| Mid price | mean **19,325.8** USD (range 19,160.2 – 19,483.9) |
+| Spread | median **0.41 USD** — **0.21 bps** of a 19,326 mid |
+| Written by | **Stephen Cryan** — ~2 working days, in collaboration with the DeepSeek LLM |
 
 ## The 60-second version
 
-A **market maker** is the bureau de change at the airport: it posts two prices all
-day — *"I'll buy your BTC at 19,322"*, *"I'll sell you BTC at 19,323"* — and earns
-the gap between them, called the **spread**. The catch: if everyone sells to it,
-it ends up holding a pile it bought while the price falls.
+A **market maker** posts two prices all day — *"I'll buy your BTC at 19,322"*,
+*"I'll sell you BTC at 19,323"* — and earns the gap between them, the **spread**. The
+whole question is where to put those two offers, and the only thing that decides it
+is what the book and the tape actually look like at that moment.
 
-So the only real question is: **given how much BTC I'm holding and what the
-market looks like right now, where should I put my two offers?**
+On this day the spread is a **median 0.41 USD on a ~19,326 price**. The four numbers
+that frame everything else:
 
-The author answers it three ways and compares them: a **naive** rule (always at
-the best bid and ask), a **textbook formula** (Avellaneda–Stoikov), and a
-**robot that learns the rule itself** with Q-learning. The comparison turns out
-to be the weak part of the project — see [§4](#4-what-actually-happened).
+- **The book is a 10 Hz sample of a much busier stream.** 98 % of the gaps between
+  snapshots are 100.0 or 101.0 ms, and `sequence_number` advances a median of 22 per
+  snapshot — so the file keeps **2.9 %** of the ~29.5 M book events the exchange
+  actually produced that day.
+- **The trades are not on that grid at all.** 2.19 M prints, 52 % of the gaps
+  between them ≤ 1 ms, and only 1.1 M distinct timestamps among 2.19 M rows.
+- **The spread is 0.21 bps and the price moves over it constantly.** The mid moves
+  further than the entire spread in **79 % of ten-second windows**; the worst minute
+  fell 112 USD.
+- **The first rows of the file are a warm-up burst.** Row 0 reads a 1.31 USD spread
+  and a 247 ms vendor lag, against medians of 0.41 and 4.65. Quote the first row and
+  you are quoting an outlier — the single easiest mistake to make in this file.
 
-## 1. The data: one day of the Bitcoin market {#the-data}
+## 1. The data {#the-data}
 
-Everything the robot ever sees comes from one day — **2022-10-01** — of the Binance
-BTC/USDT market, downloaded from Crypto Lake's free sample (315 MB,
-`tools/fetch_data.py`). It is two tables: the **book** (where liquidity *is*) and the
-**trades** (what actually *happened*). [The dataset](project/the-dataset.md) is the
-map of both.
+Two tables, and they answer different questions. The **book** says where liquidity
+*is* — resting orders, sampled on a clock. The **trades** say what actually
+*happened* — event-driven prints. Nothing else in the sample covers this symbol and
+day ([The dataset](project/dataset.md)).
+
+| Table | Rows | One row is | Detail |
+| --- | ---: | --- | --- |
+| **[`book`](project/dataset-book.md)** | 863,465 | the top **20 levels per side**, every **100 ms** | [The book table →](project/dataset-book.md) |
+| **[`trades`](project/dataset-trades.md)** | 2,190,208 | **one executed trade** | [The trades table →](project/dataset-trades.md) |
 
 ### 1.1 The book
 
 ![Depth curve: how much BTC is available at each distance from the mid](img/book-cumulative-depth.png)
 
-*Distance from the mid on x, cumulative BTC on y: the total resting size you would
-trade into moving outwards from the touch. Row 431,744, 12:00:00.048 UTC.*
-
-A row of the book is the whole visible book at one instant — twenty prices on the bid
-side (what buyers offer), twenty on the ask side (what sellers ask), each with the BTC
-resting at that price — and there is a new one every 100 ms.
+*Distance from the mid on x, cumulative BTC on y: how much you would trade into
+moving outwards from the touch. Row 431,744, 12:00:00.048 UTC.*
 
 The question a quoter actually asks is not *what does the book look like* but **how
-much can I trade at each distance from the mid?** — which is the chart above:
+much can I trade at each distance from the mid** — the chart above:
 
 | | bids | asks |
 | --- | ---: | ---: |
@@ -71,15 +89,14 @@ much can I trade at each distance from the mid?** — which is the chart above:
 | 1.0 BTC within | **0.60 USD** | **0.99 USD** |
 | 2.0 BTC within | **0.72 USD** | **1.10 USD** |
 
-**The empty gap between the two curves at zero is the spread** — **0.89 USD** here,
-**0.41 USD** at the day's median — and **that gap is the entire business**: a market
-maker posts an offer on each side of it, trying to buy at the bid and sell at the ask,
-and lives off the difference. Everything else in this repository is a rule about where
-to put your own two offers.
+At that instant the whole 20-level book is only **4.31 USD tall** — 0.02 % of a
+19,312 price — and the bid side is about twice as thick as the ask near the touch.
+Over the day: **863,465 snapshots = 9.99 per second**, mid mean **19,325.8**, spread
+median **0.41** (mean 0.426, p90 0.88, p99 1.36, max 15.62), **59.5 %** of snapshots
+at a spread of 0.5 USD or less, top-level size median **0.014 BTC** per side.
 
-863,465 rows for the day. The 20 price levels the curve is drawn from — the ladder, the
-fields in the file, and the 10 Hz grid that decides what the robot can see:
-**[The book table →](project/dataset-book.md)**.
+The 20 levels, the first five rows of the file, and **the 10 Hz grid** that decides
+what can be measured here at all: **[The book table →](project/dataset-book.md)**.
 
 ### 1.2 The trades
 
@@ -89,237 +106,144 @@ fields in the file, and the 10 Hz grid that decides what the robot can see:
 volume-weighted average price of each minute's prints, the **bottom** the BTC that
 minute traded.*
 
-2,190,208 prints and **165,625 BTC ≈ 3.2 bn USD** over the day. The price opens at
-**19,424** and closes at **19,311**, a −0.6 % day. The median minute trades 96.5 BTC
-and the busiest — 11:29 UTC — **1,175 BTC**; no minute of the day is quiet, the fewest
-prints in one is 446.
+**165,625 BTC ≈ 3.2 bn USD** over the day. The price opens at **19,424** and closes
+at **19,311**, a −0.6 % day, inside a range of about 260 USD. The median minute
+trades **96.5 BTC** and the busiest — **11:29 UTC, 1,175 BTC in 13,856 prints** — is
+twelve times the median. The busiest hour is 05:00 (12,420 BTC), the quietest 21:00
+(2,764). **Not one minute of the day is empty**: the fewest prints in any minute is
+446.
 
-The rows this chart is made of, and the code that reproduces every number:
-**[The trades table →](project/dataset-trades.md)**.
+The size distribution is the part that matters most and the average hides it: the
+median print is **0.0100 BTC** while the mean is 0.076, because the top 5 % of prints
+carry **55.2 %** of the volume and the top 1 % carry **23.6 %**. 84.9 % of prints are
+≤ 0.1 BTC and carry 16.9 % of the volume.
 
-## 2. The problem: get paid the spread without getting run over
+The rows behind that chart, the full schema, and the code that reproduces every
+number: **[The trades table →](project/dataset-trades.md)**.
 
-Two numbers set the scale. The order the robot places is **0.001 BTC** (about
-19 USD) and it is allowed to hold **±0.1 BTC** (about ±1,940 USD).
+## 2. What the day looks like at desk scale {#desk-scale}
+
+The spread is the entire business, so the first thing to establish is how big it is
+against how far the price moves.
 
 | | |
-| --- | --- |
-| Earned when a passive order fills | roughly half the spread: `0.001 × 0.41/2` ≈ **0.0002 USD** |
-| Earned when a bid *and* an ask both fill | ≈ **0.0004 USD** per round trip |
-| Round trips needed to make 1 USD | **≈ 2,400** |
-| Costs the author's simulator does not model | **fees** (the whole spread is 0.21 bps; a 1 bp maker fee is 5× the edge), queue position, and being picked off |
+| --- | ---: |
+| Median spread | **0.41 USD** |
+| As a fraction of the mid (19,326) | **0.21 bps** |
+| Half the spread — what one passive fill earns relative to the mid | **0.10 bps** |
+| Snapshots in a 1 s / 10 s mark-out | 10 / 100 |
 
-### "Run over": what it means, and what a bad minute costs
-
-You are **run over** when the price goes *through* your resting quotes and keeps
-going. The fill is not the spread — it is the beginning of a loss: you bought at
-19,400 and the market is now at 19,390, so the BTC you are holding is worth less
-than you paid for it, and you are still holding it. You earn a fifth of a cent
-per fill and lose dollars when that happens, so one bad minute undoes a long run
-of good ones.
-
-Measured on the day, on the mid price:
+Measured on the mid price across the day:
 
 | move in the mid | median | p90 | p99 | worst | windows where it moves ≥ the 0.41 USD spread |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 s | 0.29 USD | 1.17 | 4.19 | 36.11 | **38 %** |
-| 10 s | 1.17 | 4.90 | 12.20 | 85.32 | **79 %** |
+| 1 s | 0.29 USD | 1.17 | 4.19 | 36.11 | **37.8 %** |
+| 10 s | 1.17 | 4.90 | 12.20 | 85.32 | **79.2 %** |
 | 60 s | 3.40 | 11.69 | 25.60 | 112.05 | **92.5 %** |
 
 **The price moves further than the entire spread in four out of five ten-second
-windows.** A bad minute, concretely: you are at your 0.1 BTC limit and the mid
-falls 10 USD over the next minute — the whole day's median 60-second move is 3.4
-USD, the p90 is 11.7, and the worst fell **112 USD**, ending 11:29:44 UTC. The
-position loses 0.1 × 10 = **1.00 USD**. That is **2,500 round trips** of edge at
-0.0004 USD each — about **20 minutes** of perfect trading at the observed fill
-rate.
+windows**, and the worst minute of the day fell **112 USD**, ending 11:29:44 UTC —
+the same minute the tape was busiest. Per-tick mid volatility is **1.79e-5** (≈ 32 %
+annualised); over 300 ticks the median is 1.37e-5.
 
-Two risks produce it, and they are what every market maker manages:
+Put a size on it. For a maker whose clip is 0.001 BTC (≈ 19 USD) and whose inventory
+band is ±0.1 BTC (≈ ±1,940 USD), a passive fill captures about 0.0002 USD of
+half-spread. A 10 USD adverse move while holding 0.1 BTC costs **1.00 USD** — about
+**5,000** such fills, and at the fill rate this tape could plausibly give a
+touch-quoter that is a long run of perfect trading. This is the arithmetic that
+decides whether a quoting rule can work at all, and it is arithmetic on this data.
 
-- **Inventory risk.** Every fill leaves you holding BTC you did not want. Quote
-  symmetrically while already long and you keep getting filled on the way down.
-- **Adverse selection.** Passive orders fill fastest exactly when the price is
-  about to move against you. A rule that ignores the state of the book is
-  collecting pennies in front of a steamroller.
+## 3. What this data cannot support {#cannot}
 
-So the whole project reduces to one question: *how far from the mid price should
-I quote, given my inventory and the state of the book?*
+The honest half of a data study. Each of these is a property of the file, checked
+against it, and each one closes off a class of question regardless of how the
+analysis is written.
 
-## 3. The approach: a formula, and a table that learns {#the-approach}
+**Nothing faster than 100 ms.** The book is a fixed 10 Hz grid — 94.5 % of gaps at
+100.0 ms, 5.5 % at 101.0 ms, 98 % within ±1 ms, max 300 ms — and the exchange's own
+`sequence_number` counter says ~22 events happened per snapshot, ~29.5 M over the
+day, of which the file keeps 2.9 %. So latency, queue position and sub-second
+reaction are **not measurable here at all**. A 1 s mark-out is 10 snapshots.
 
-### The formula — Avellaneda–Stoikov
+**Receipt time is not exchange time, and the gap is material.** The vendor lag is a
+median **4.65 ms** on the book and **5.09 ms** on the trades, p99 7.27 and 42 ms.
+Both clocks are in the file, so the choice is yours — but on a book whose whole
+spread is 0.21 bps, 5 ms of lag is a decision that changes the answer, not a rounding
+detail.
 
-The textbook answer, from Marco Avellaneda and Sasha Stoikov, *"High-frequency
-trading in a limit order book"*, Quantitative Finance 8(3), 2008 —
-[**offline copy**](refs/avellaneda-stoikov-2008.pdf) ·
-[online](https://people.orie.cornell.edu/sfs33/LimitOrderBook.pdf) ·
-[DOI](https://doi.org/10.1080/14697680701381228). The paper every market-making
-implementation starts from, and the one this repo implements in
-`strategies/baselines.py`:
+**The first rows are a warm-up burst.** Row 0 reads a **1.31 USD** spread and a
+**247 ms** lag against medians of 0.41 USD and 4.65 ms; over the first ten rows the
+lag runs 629 → 62 ms. Only **64 of 863,465 rows** exceed 30 ms. Any statistic quoted
+from the head of the file is an outlier, and it looks completely plausible.
 
-```text
-reservation price   r_t = m_t − q · γ · σ² · (T − t)
-optimal total spread  δ = γ · σ² · (T − t) + (2/γ) · ln(1 + γ/k)
-your two quotes     bid = r_t − δ/2        ask = r_t + δ/2
-```
+**Nine rows are stamped before the day.** They sit at `2022-09-30 23:59:59.989` —
+the partition is cut on a slightly different clock than `timestamp`. Bin the day to
+the minute without handling them and you get a minute that does not exist; do it in
+SQL and you get **1,441** minutes in a one-day file.
 
-The idea in one picture:
+**The two tables share no clock.** The book is on a 100 ms grid, the trades are
+event-driven (52 % of inter-print gaps ≤ 1 ms; 1.1 M distinct timestamps for 2.19 M
+prints). An equality join on `timestamp` silently drops most of the day; the join
+has to be an asof — [worked through here](project/checks/mid-moves.md).
 
-![Avellaneda–Stoikov: flat inventory quotes symmetrically around the mid; long inventory slides the whole pair down](img/stoikov-quotes.png)
+**No queue, no fills, no fees, no identity.** The file has prices and sizes. It does
+not know where you are in the queue at a price, whether your order would have
+traded, who traded, or what either side paid. A 0.0001 BTC print fills nothing by
+itself — "it would fill my 0.001 BTC order" is an assumption you add. And there is
+no fee anywhere in it: at 0.21 bps of whole spread, a 1 bp maker fee is five times
+the entire edge before adverse selection. **No conclusion about profitability can
+come from this file.**
 
-Flat (`q = 0`), your bid and ask straddle the mid evenly. Hold BTC (`q > 0`) and
-the **centre slides down** — the ask gets closer, so you are easier to sell to,
-while the bid drops away, so you are harder to buy from. The pair moves; its width
-`δ` does not.
+**One symbol, one venue, one day.** 2022-10-01 on Binance only. The bucket holds
+2022-10-02 and 10-03 for the same symbol, so a walk-forward split is one flag away —
+but nothing here supports a claim about a regime, another venue, or another period.
 
-In words: **quote around a centre that your [inventory](background/glossary.md#inventory)
-has pulled you away from, and straddle it by a width that grows with volatility.**
-The two knobs are γ, *your* risk aversion — a choice, nothing in the market tells
-you its value — and k, how fast fills thin out as you quote further from the mid,
-which is a measurable property of the market.
+## 4. What I would do next
 
-→ γ and k in detail, what the model assumes, and what it actually produces here:
-**[The Avellaneda–Stoikov model](background/avellaneda-stoikov.md)**
-
-The repo also has a **naive** baseline: always quote at the best bid and ask, and
-stop quoting the side you are already full of. That is the honest benchmark.
-
-### The other answer — let the machine learn it
-
-Instead of writing the rule, the author lets a robot **play the game millions of
-times and remember what worked**. Two tabular algorithms do that, differing by one
-expression: **Q-learning** and **SARSA**.
-
-The mechanism, in three sentences. Keep a table with one cell per
-*(situation, action)* pair. Play: look at the situation, pick an action, see what
-it earned, and nudge that cell toward "it was worth this much". After a few
-million rounds the table *is* the strategy — to act, look up the row for your
-situation and take the best column.
-
-What the three ingredients are here:
-
-| | |
-| --- | --- |
-| **Situation** (state) | four numbers, each binned into 10: inventory ratio, book imbalance, volatility, RSI → **10,000 possible cells** |
-| **Action** | which of the **25** depth pairs to quote: "sell at the 2nd-best ask, buy at the 4th-best bid", etc. |
-| **Reward** | a fill pays about the half-spread (`0.001 × 0.41 ≈ 0.0004` USD); an order that times out costs **−10**; being near your inventory limits costs more; breaching them costs **−1000** |
-
-### In plain words: what it sees, what it does, how it is told
-
-There is **no "buy, sell or hold"** here. This robot is a market maker: an action
-is always *a pair of resting quotes*, and it never sends a market order.
-
-- **What it sees.** Four numbers at the moment it decides — its own position as a
-  fraction of its limits, the book's imbalance, volatility over the last 300
-  snapshots, RSI — each snapped into a bucket, 10,000 situations in all. Two of
-  the four never vary, so in practice it is *position bucket × RSI bucket*.
-- **What it does.** It posts **two orders at once**: a **sell at the i-th best
-  ask** and a **buy at the j-th best bid**, *i, j* = 0…4 → **25 quote pairs**, and
-  the pair is "the action". Level 0 is the touch (the best bid/offer sitting there
-  now); level 4 is four levels deeper. The size is always 0.001 BTC and the price
-  is always a book price, so it cannot cross the spread and cannot choose a size.
-  It cannot "do nothing" either: every 50 ms it re-posts, and a pair that has not
-  filled is cancelled — for a **−10** reward.
-- **How it acts.** `sim.place_order(ts, 0.001, "sell", price)`: the order goes
-  into the simulator's action queue, and the simulator matches it against the book
-  and the trade prints — a fill is labelled `"BOOK"` or `"TRADE"`
-  ([the fill rules](mechanics/simulator.md#the-fill-rules)).
-- **How it is told.** The fill comes back as a message the strategy reads on its
-  next tick, beside the market data: which order, which price, and the label.
-  That is what it learns from — [one decision, walked
-  through](mechanics/one-decision.md) follows a single one, end to end.
-
-So the 25 are **5 symmetric quotes** (both legs at the same depth) plus **20
-tilts** (one leg nearer the touch, so one side is likelier to fill). "Further out"
-is safer but slower; a tilt is the only thing that moves the position. The code
-for all of it is on
-[Observation, action, reward](mechanics/observation-action-reward.md).
-
-### So what did it learn?
-
-The saved table has **250,000 cells** (10,000 situations × 25 actions). Loading
-it and counting: **only 71 situations were ever visited**, only 1,710 cells are
-non-zero, and **not one learned value is positive** — the reward scale is
-dominated by penalties, so the table records accumulated punishment rather than
-profit. Two of the four situation inputs can never change anyway: "book
-imbalance" is computed from *prices* instead of *sizes* (a `level[0]`/`level[1]`
-typo) so it is a constant, and volatility's bin range is ~22,000× wider than real
-volatility.
-
-![Which of the 10,000 situations the agent ever found itself in](img/qtable-coverage.png)
-
-## 4. What actually happened {#4-what-actually-happened}
-
-Short version: the machinery is real and the **measuring instrument is not**. In
-order of how much each changes the story:
-
-1. **The number printed as "Mean PnL" is not PnL.** It is the average half-spread
-   captured per fill — which is `size × spread / 2` ≈ 0.0002 USD whichever
-   strategy you run. On the real day it reproduces the author's own 0.000239 from
-   a different feed. The four strategies were therefore never really compared.
-2. **Only 71 of 10,000 situations were ever learned**, and no value is positive —
-   because two of the four inputs are frozen constants and the reward is 1,000×
-   lopsided toward penalties.
-3. **The Stoikov baseline quotes 15–60 USD from a mid in a book whose five levels
-   span about 8 cents**, and fills zero times in my tests. Its γ and k came from a grid
-   search that never updates `best_score`, so they are simply the last pair tried.
-4. **The `"BOOK"` blind spot.** The agent only updates its inventory on trade-print
-   fills. Against a moving book, up to **87.5 %** of the window was spent outside
-   its own ±0.1 BTC limit while its books said it was inside (worst gap 0.495 BTC).
-5. **The author's test run keeps training.** At their own settings the greedy
-   action of every visited state changes mid-run; with the table frozen, none do.
-6. **The naive baseline's inventory mean-reverts; the RL agents' does not** — the
-   opposite of what the reward was designed to achieve, and of what the author
-   reports.
-
-The one thing the project gets genuinely right is the **simulator**: a real
-discrete-event replay with separate exchange and receive timestamps, an event
-queue and per-order latency — much of which the 10 Hz data makes moot anyway.
-
-Where to read more, in order:
-
-1. [Repository map](project/repository-map.md) — every file and what it does.
-2. [The dataset](project/the-dataset.md) — what the data is, with charts.
-3. [How it works](mechanics/simulator.md) — the simulator, then
-   [observation/action/reward](mechanics/observation-action-reward.md),
-   [training and results](mechanics/training-and-results.md), and
-   [Q-table forensics](mechanics/qtable-forensics.md).
-4. [Findings](assessment/findings.md) — eleven defects with `file:line` evidence,
-   and [a fair comparison, actually run](assessment/a-fair-comparison.md) — the
-   four strategies measured properly.
-5. [Questions for the author](assessment/questions-for-the-author.md).
+1. **Pull 2022-10-02 and 10-03** and check every number above survives the day
+   change — especially the 10 Hz grid, the lag distribution and the spread in bps.
+2. **Join the book to the tape properly** (asof, behind the touch) and measure
+   mark-out at 1 s and 10 s by distance from the mid. That is one pass over 863k
+   snapshots and it is the measurement this data is actually good for.
+3. **Quantify the 10 Hz sampling bias** against `sequence_number`: you can tell how
+   many events each snapshot skipped, so you can bound what a faster sampler would
+   have seen.
+4. **Add `level_1` (713,858 rows, best bid/ask only)** as a cross-check: a different
+   feed of the same day, and it should agree on the spread.
 
 ## How these notes were produced
 
-Everything claimed here is quoted from the repository with a `file:line`
-reference, measured on the real downloaded data, or checked by running something:
+Everything claimed here is measured on the downloaded data or checked by running
+something:
 
-- the simulator's fill rules and the `levels=True` volume bug were reproduced by
-  driving `environment/env.py` with a synthetic book
-  ([The simulator](mechanics/simulator.md#what-i-verified-by-running-it));
-- the "71 of 10,000 states" figure comes from loading the shipped `.npy` tables
-  and counting ([Q-table forensics](mechanics/qtable-forensics.md));
-- the real sample day was downloaded and measured
-  ([Getting the data](project/getting-the-data.md)) — which corrected the spread
-  and vendor-lag numbers these notes first took from a single printed event;
-- the author's four strategies were run unmodified over a **synthetic** feed at
-  BTC/USDT scale to measure what their own evaluation does not
-  ([A fair comparison](assessment/a-fair-comparison.md)).
+- the day's statistics, the depth curve and the mid-move table come from one pass
+  each over the two parquet files; the scripts print the numbers they plot
+  (`tools/make_dataset_figures.py`, `make_book_figures.py`,
+  `make_trades_figures.py`);
+- the four measures are implemented twice — numpy and DuckDB — and the two are
+  asserted against each other and against a hand-computed fixture of five snapshots
+  and six trades, committed as CSV
+  ([the worked example](project/checks/fixture.md), `uv run pytest`,
+  22 tests, [the four measures](project/checks/index.md));
+- the calculation is typed: `src/datastudy/schema.py` defines the row, column and result
+  types ([the types](project/checks/types.md)), `src/datastudy/load.py` is the only module
+  that reads parquet, and `src/datastudy/measures.py` is pure functions over those types
+  (`uv run mypy tools` is clean);
+- the palette is checked against WCAG contrast rather than by eye
+  (`tools/check_contrast.py`);
+- the figures regenerate byte-identically from the committed scripts and the public
+  sample.
 
-What was **not** done: the author's notebooks were not re-executed — that needs
-the dependency set (`lakeapi`, `statsmodels`, `seaborn`) plus ~4.5 h of CPU.
-Every number attributed to *their* training or testing is quoted from the
-notebook's saved outputs and labelled *author-reported*; the numbers on the
-dataset and comparison pages are my own measurements.
+What was **not** done: no cross-day, cross-venue or cross-symbol check; no
+walk-forward split; no model of any kind. This is a study of one day of one file.
 
 !!! note "Provenance"
-    The cloned repository was treated as read-only: no local modifications
-    (`git status` clean at `55ee16d`), and no file inside it was written to.
-    Scratch work, experiments, the data and these notes live outside it.
+    The data is Crypto Lake's free sample, fetched from their public bucket at read
+    time — git-ignored, never redistributed here. `docs/` (prose and figures) is
+    CC BY 4.0; the scripts in `tools/` are MIT.
 
 ## Current state
 
-- **These notes:** 22 pages in 5 navigation groups, 14 charts and the cited paper —
-  built from `docs/` with `mkdocs build`.
-- The upstream repository is a public GitHub project; the notes quote short
-  excerpts and line references for review purposes, and reproduce no figure from it.
+- **These notes:** 9 pages in 3 navigation groups, 5 charts, built from `docs/` with
+  `mkdocs build --strict`, and 22 tests passing (`uv run pytest`).
+- Two days of work, one dataset, no model.

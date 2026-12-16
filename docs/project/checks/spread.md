@@ -1,0 +1,62 @@
+# 1. The spread and the mid
+
+**The question.** Every snapshot has a best bid and a best ask. What is the
+distribution of the spread and the mid over the day?
+
+## Python — `src/datastudy/measures.py`
+
+```python
+def spread_and_mid(book: BookSeries) -> SpreadAndMid:
+    """Spread and mid over the day's snapshots."""
+    spread, mid = book.spread_usd, book.mid_usd
+    return SpreadAndMid(
+        snapshots=len(book),
+        spread_median_usd=float(np.median(spread)),
+        spread_mean_usd=float(spread.mean()),
+        spread_p90_usd=float(np.percentile(spread, 90)),
+        spread_p99_usd=float(np.percentile(spread, 99)),
+        spread_max_usd=float(spread.max()),
+        pct_le_half_usd=float(100 * (spread <= 0.5).mean()),
+        mid_mean_usd=float(mid.mean()),
+    )
+```
+
+## SQL — `src/datastudy/sql_measures.py`
+
+```sql
+SELECT count(*)                                                   AS snapshots,
+       median(spread)                                             AS spread_median,
+       avg(spread)                                                AS spread_mean,
+       quantile_cont(spread, 0.90)                                AS spread_p90,
+       quantile_cont(spread, 0.99)                                AS spread_p99,
+       max(spread)                                                AS spread_max,
+       100.0 * count(*) FILTER (spread <= 0.5) / count(*)         AS pct_le_half,
+       avg(mid)                                                   AS mid_mean
+FROM (SELECT (bid_0_price + ask_0_price) / 2 AS mid,
+             ask_0_price - bid_0_price       AS spread
+      FROM book)
+```
+
+`quantile_cont` and `np.percentile` both interpolate linearly at position
+`(n − 1)·q`. That is an assumption, not a coincidence, and the test is what holds it.
+
+## The answer on the real day
+
+| | |
+| --- | ---: |
+| Snapshots | 863,465 |
+| Spread median / mean | **0.41** / 0.426 |
+| p90 / p99 / max | 0.88 / 1.36 / 15.62 |
+| Spread ≤ 0.5 USD | 59.5 % |
+| Mid mean | 19,325.8 |
+
+## The check
+
+The fixture is five snapshots whose spreads are `[0.40, 0.20, 0.40, 0.40, 0.80]`.
+Worked by hand: median **0.40**, mean **0.44**, p90 **0.64** (0.4 + 0.6·0.4), p99
+**0.784**, max **0.80**, mid mean **100.94**.
+
+- `test_spread_and_mid_python_is_right` — the numpy result against those numbers
+- `test_spread_and_mid_sql_is_right` — the DuckDB result against the same
+- `test_python_and_sql_agree_on_the_fixture`, `…_real_sample` — the two against each
+  other, and the real day's numbers against the published ones

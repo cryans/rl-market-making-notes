@@ -1,0 +1,86 @@
+# 2. How far the mid moves over the spread
+
+**The question.** The spread is the entire business, so: how often does the mid move
+further than the whole spread, over 1 s, 10 s and 60 s?
+
+## The join is the hard part
+
+The book is on a fixed 100 ms grid; the trades are event-driven, 52 % of the gaps
+between prints ≤ 1 ms. Two things follow, and both bite:
+
+- **The tables share no clock.** An equality join on `timestamp` silently drops most
+  of the day.
+- **The book itself is not one row per millisecond.** Snapshots are 100.0 ms apart,
+  so *t* + 1 s lands on *t* + 10 rows — you want the first snapshot **at or after**
+  the horizon, not one at an exact timestamp.
+
+That is an **asof** join: `ASOF JOIN m b ON b.ts >= a.ts + horizon`. Both
+implementations drop the snapshots near the end of the file that have no later
+snapshot to compare against, and they drop the same ones.
+
+## Python — `src/datastudy/measures.py`
+
+```python
+def mid_moves(book: BookSeries, seconds: int, threshold_usd: float = SPREAD_REF_USD) -> MidMoves:
+    """How far the mid moves over `seconds`, and how often that beats the threshold.
+
+    The horizon is an **asof** join: for each snapshot, the first snapshot at or
+    after `t + seconds`. A snapshot with no later one inside the file is dropped,
+    which is what the SQL's `ASOF JOIN` does too.
+    """
+    ts, mid = book.ts_ns, book.mid_usd
+    j = np.searchsorted(ts, ts + np.int64(int(seconds) * 10**9), side="left")
+    keep = j < ts.size
+    move = np.abs(mid[j[keep]] - mid[keep])
+
+    return MidMoves(
+        seconds=int(seconds),
+        threshold_usd=float(threshold_usd),
+        windows=int(move.size),
+        median_usd=float(np.median(move)),
+        p90_usd=float(np.percentile(move, 90)),
+        p99_usd=float(np.percentile(move, 99)),
+        worst_usd=float(move.max()),
+        pct_ge_threshold=float(100 * (move >= threshold_usd).mean()),
+    )
+```
+
+`searchsorted(side="left")` is the asof: the first index whose timestamp is ≥ the
+target.
+
+## SQL — `src/datastudy/sql_measures.py`
+
+```sql
+WITH m AS (SELECT timestamp AS ts, (bid_0_price + ask_0_price) / 2 AS mid
+           FROM book ORDER BY ts)
+SELECT count(*)                                                          AS windows,
+       median(abs(b.mid - a.mid))                                        AS median,
+       quantile_cont(abs(b.mid - a.mid), 0.90)                           AS p90,
+       quantile_cont(abs(b.mid - a.mid), 0.99)                           AS p99,
+       max(abs(b.mid - a.mid))                                           AS worst,
+       100.0 * count(*) FILTER (abs(b.mid - a.mid) >= 0.41) / count(*)  AS pct_ge_ref
+FROM m a
+ASOF JOIN m b ON b.ts >= a.ts + CAST(10 AS BIGINT) * 1000000000
+```
+
+The `CAST(... AS BIGINT)` is not decoration: `10 * 1000000000` overflows int32 in
+DuckDB and the query fails.
+
+## The answer on the real day
+
+| horizon | median | p90 | p99 | worst | windows moving ≥ 0.41 USD |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 s | 0.29 | 1.17 | 4.19 | 36.11 | **37.8 %** |
+| 10 s | 1.17 | 4.90 | 12.20 | 85.32 | **79.2 %** |
+| 60 s | 3.40 | 11.69 | 25.60 | 112.05 | **92.5 %** |
+
+## The check
+
+Fixture mids are `[100.20, 100.70, 100.40, 101.50, 101.90]`, one second apart, so
+over a 1 s horizon the four moves are `[0.50, 0.30, 1.10, 0.40]`: median **0.45**,
+p90 **0.92**, p99 **1.082**, worst **1.10**, and **2 of 4** above 0.41 (50.0 %).
+
+- `test_mid_moves_python_is_right`, `test_mid_moves_sql_is_right` — both against
+  those hand-computed numbers
+- `test_python_and_sql_agree_on_the_real_sample[1|10|60]` — the two implementations
+  against each other at all three horizons
