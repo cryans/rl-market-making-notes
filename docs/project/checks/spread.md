@@ -6,8 +6,9 @@
 [the raw data](../rows.md). Best bid **19,309.48**, best ask **19,309.89**: the spread is
 the gap between them, **0.41 USD**, and the mid is halfway, **19,309.685**. The faint
 ticks a level behind the touch are levels 1 — the ladder continues outwards from there.
-The strip along the bottom is the day: the eight numbers `measures.spread_and_mid`
-returns, which the SQL below computes too.*
+The dashed span is the day's median spread, `median(spread)` over all 863,465 snapshots:
+**0.41 USD**, the same width as this row's gap. The strip along the bottom is the day:
+the eight numbers `measures.spread_and_mid` returns, which the SQL below computes too.*
 
 **The question.** Every snapshot has a best bid and a best ask. What is the
 distribution of the spread and the mid over the day?

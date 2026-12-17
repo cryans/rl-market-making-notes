@@ -359,6 +359,19 @@ def chart_spread(snap, m):
                 arrowprops=dict(arrowstyle="<->", color=fs.AMBER, lw=1.4))
     ax.text(mid, 0.66, f"spread {spread:.2f} USD", ha="center", va="bottom",
             fontsize=9, color=fs.AMBER)
+
+    # the day's median spread, as a width centred on the same mid — this row's gap is
+    # 0.41 USD and the median is 0.41 USD, so the two marks sit on top of each other
+    median = m.spread_median_usd
+    lo, hi = mid - median / 2.0, mid + median / 2.0
+    ax.plot([lo, hi], [0.56, 0.56], color=fs.PURPLE, lw=1.1, ls="--")
+    for x in (lo, hi):
+        ax.plot([x, x], [0.535, 0.585], color=fs.PURPLE, lw=1.1, ls="--")
+    same = abs(spread - median) < 0.005
+    ax.text(ask + 0.06, 0.56,
+            f"day median(spread) {median:.2f} USD\n"
+            + ("— the same as this row's" if same else f"— this row's is {spread:.2f}"),
+            ha="left", va="center", fontsize=8, color=fs.PURPLE)
     ax.text(mid, 0.86, f"mid {mid:,.3f}", ha="center", va="bottom", fontsize=8.5,
             color=fs.TEXT)
     ax.text(bid, 0.16, f"best bid\n{bid:,.2f}", ha="center", va="top", fontsize=8.5,
