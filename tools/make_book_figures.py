@@ -335,7 +335,7 @@ def chart_spread(snap, m):
     fs.apply(plt)
     bid, ask = snap.best_bid.price_usd, snap.best_ask.price_usd
     mid, spread = snap.mid_usd, snap.spread_usd
-    fig, ax = plt.subplots(figsize=(8.6, 3.6), dpi=150)
+    fig, ax = plt.subplots(figsize=(8.6, 4.5), dpi=150)
     ax.set_xlim(bid - 0.80, ask + 0.80)
     ax.set_ylim(0.0, 1.0)
     ax.set_yticks([])
@@ -371,14 +371,31 @@ def chart_spread(snap, m):
         f"One moment in the book — row {SPREAD_ROW:,}, 2022-10-01 12:00:01.948 UTC\n"
         f"the spread is the gap between the best bid and the best ask; the mid is "
         f"halfway between them", fontsize=10)
-    fig.tight_layout()
+
+    # the day underneath: the eight numbers `measures.spread_and_mid` returns, which
+    # SPREAD_SQL computes too, so the picture and both implementations share one list
+    fig.tight_layout(rect=(0.0, 0.22, 1.0, 1.0))
+    fig.text(0.5, 0.150,
+             "the day — the eight numbers measures.spread_and_mid returns, and "
+             "SPREAD_SQL computes",
+             ha="center", va="center", fontsize=8.5)
+    fig.text(0.5, 0.065,
+             f"{m.snapshots:,} snapshots · spread median {m.spread_median_usd:.2f} · "
+             f"mean {m.spread_mean_usd:.3f} · p90 {m.spread_p90_usd:.2f} · "
+             f"p99 {m.spread_p99_usd:.2f} · max {m.spread_max_usd:.2f} · "
+             f"{m.pct_le_half_usd:.1f} % at 0.50 USD or less · "
+             f"mid mean {m.mid_mean_usd:,.1f}",
+             ha="center", va="center", fontsize=8)
     out = IMG / "spread-and-mid.png"
     fig.savefig(out)
     plt.close(fig)
     print("wrote", out.name)
-    print(f"  bid {bid:,.2f}, ask {ask:,.2f}, spread {spread:.2f}, mid {mid:,.3f} — "
-          f"the day: median {m.spread_median_usd:.2f}, "
-          f"{m.pct_le_half_usd:.1f} % of {m.snapshots:,} snapshots at 0.50 USD or less")
+    print(f"  bid {bid:,.2f}, ask {ask:,.2f}, spread {spread:.2f}, mid {mid:,.3f}")
+    print(f"  the day: {m.snapshots:,} snapshots, median {m.spread_median_usd:.2f}, "
+          f"mean {m.spread_mean_usd:.3f}, p90 {m.spread_p90_usd:.2f}, "
+          f"p99 {m.spread_p99_usd:.2f}, max {m.spread_max_usd:.2f}, "
+          f"{m.pct_le_half_usd:.1f} % at 0.50 USD or less, "
+          f"mid mean {m.mid_mean_usd:,.1f}")
 
 
 def chart_mid_moves(book):
