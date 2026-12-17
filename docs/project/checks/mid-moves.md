@@ -1,22 +1,23 @@
 # 3. How far the mid moves over the spread
 
+![How far the mid moves over 1 s, 10 s and 60 s](../../img/mid-moves.png)
+
+*Left: the share of windows whose mid moved at most the distance on the x axis, for
+horizons of 1 s, 10 s and 60 s; the dashed line is the day's median spread,
+**0.41 USD**. Right: the same thing read the other way round — the share of windows
+that moved further than the whole spread. The curves are `measures.mid_move_series`;
+the percentages are the `measures.mid_moves` ones.*
+
 **The question.** The spread is the entire business, so: how often does the mid move
 further than the whole spread, over 1 s, 10 s and 60 s?
 
-## The join is the hard part
-
-The book is on a fixed 100 ms grid; the trades are event-driven, 52 % of the gaps
-between prints ≤ 1 ms. Two things follow, and both bite:
-
-- **The tables share no clock.** An equality join on `timestamp` silently drops most
-  of the day.
-- **The book itself is not one row per millisecond.** Snapshots are 100.0 ms apart,
-  so *t* + 1 s lands on *t* + 10 rows — you want the first snapshot **at or after**
-  the horizon, not one at an exact timestamp.
-
-That is an **asof** join: `ASOF JOIN m b ON b.ts >= a.ts + horizon`. Both
-implementations drop the snapshots near the end of the file that have no later
-snapshot to compare against, and they drop the same ones.
+**Reading the chart.** A window is one snapshot and the first snapshot at or after
+`t + h`, so the three curves hold slightly different numbers of them — 863,455 at
+1 s, 863,365 at 10 s, 862,865 at 60 s, the tail of the day having nothing late enough
+to compare against. The median window moves **0.29 USD** at 1 s, **1.17** at 10 s and
+**3.40** at 60 s. Read each curve where it crosses the dashed line and you have the
+right-hand panel: the mid moves further than the whole spread in **37.8 %** of
+one-second windows, **79.2 %** of ten-second ones and **92.5 %** of minute-long ones.
 
 ✓ `test_mid_moves_sql_is_right` · ✓ `test_mid_moves_python_is_right` — [the check](#the-check)
 
@@ -41,17 +42,27 @@ DuckDB and the query fails.
 ## Python — `src/datastudy/measures.py`
 
 ```python
-def mid_moves(book: BookSeries, seconds: int, threshold_usd: float = SPREAD_REF_USD) -> MidMoves:
-    """How far the mid moves over `seconds`, and how often that beats the threshold.
+def mid_move_series(book: BookSeries, seconds: int) -> MidMoveSeries:
+    """The mid's move over `seconds`, one entry per window — what `mid_moves` reduces.
 
-    The horizon is an **asof** join: for each snapshot, the first snapshot at or
-    after `t + seconds`. A snapshot with no later one inside the file is dropped,
-    which is what the SQL's `ASOF JOIN` does too.
+    The horizon is an **asof** join: for each snapshot, the first snapshot at or after
+    `t + seconds`. A snapshot with no later one inside the file is dropped, which is
+    what the SQL's `ASOF JOIN` does too.
     """
     ts, mid = book.ts_ns, book.mid_usd
     j = np.searchsorted(ts, ts + np.int64(int(seconds) * 10**9), side="left")
     keep = j < ts.size
-    move = np.abs(mid[j[keep]] - mid[keep])
+    return MidMoveSeries(horizon_s=int(seconds), ts_ns=ts[keep],
+                         move_usd=np.abs(mid[j[keep]] - mid[keep]))
+
+
+def mid_moves(book: BookSeries, seconds: int, threshold_usd: float = SPREAD_REF_USD) -> MidMoves:
+    """How far the mid moves over `seconds`, and how often that beats the threshold.
+
+    A reduction of `mid_move_series`: the windows the chart draws are the windows this
+    counts, so a plotted curve and a printed percentage cannot disagree.
+    """
+    move = mid_move_series(book, seconds).move_usd
 
     return MidMoves(
         seconds=int(seconds),
@@ -67,6 +78,21 @@ def mid_moves(book: BookSeries, seconds: int, threshold_usd: float = SPREAD_REF_
 
 `searchsorted(side="left")` is the asof: the first index whose timestamp is ≥ the
 target.
+
+## The join is the hard part
+
+The book is on a fixed 100 ms grid; the trades are event-driven, 52 % of the gaps
+between prints ≤ 1 ms. Two things follow, and both bite:
+
+- **The tables share no clock.** An equality join on `timestamp` silently drops most
+  of the day.
+- **The book itself is not one row per millisecond.** Snapshots are 100.0 ms apart,
+  so *t* + 1 s lands on *t* + 10 rows — you want the first snapshot **at or after**
+  the horizon, not one at an exact timestamp.
+
+That is an **asof** join: `ASOF JOIN m b ON b.ts >= a.ts + horizon`. Both
+implementations drop the snapshots near the end of the file that have no later
+snapshot to compare against, and they drop the same ones.
 
 ## The answer on the real day
 

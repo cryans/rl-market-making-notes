@@ -10,6 +10,8 @@ for the main narrative yet:
                                  where the resting size sits, and how it moves
   4. `spread-distribution.png`   the day's quoted spread: its distribution, and how
                                  much of the day is at or under a given spread
+  5. `mid-moves.png`             how far the mid moves over 1 s, 10 s and 60 s, and how
+                                 often that is further than the whole spread
 
 Run:
     MPLBACKEND=Agg MPLCONFIGDIR=/tmp/mplc \
@@ -373,6 +375,65 @@ def chart_spread(book, m):
           f"{m.pct_le_half_usd:.1f} % at 0.50 USD or less")
 
 
+def chart_mid_moves(book):
+    """How far the mid moves over 1 s, 10 s and 60 s — and how often that beats a spread.
+
+    The curves are `measures.mid_move_series`; the percentages on the right are the
+    `measures.mid_moves` ones, so the chart and the answer table cannot disagree.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fs.apply(plt)
+    horizons = (1, 10, 60)
+    cols = {1: fs.BLUE, 10: fs.AMBER, 60: fs.GREEN}
+    series = {h: measures.mid_move_series(book, h) for h in horizons}
+    results = {h: measures.mid_moves(book, h) for h in horizons}
+
+    fig, ax = plt.subplots(1, 2, figsize=(11.0, 4.2), dpi=150)
+
+    for h in horizons:
+        move = np.sort(series[h].move_usd)
+        xs = move[move > 0]                       # log x: the zeros cannot be plotted
+        share = 100.0 * np.searchsorted(move, xs, side="right") / move.size
+        ax[0].plot(xs, share, color=cols[h], lw=1.5, label=f"{h} s horizon")
+    ax[0].axvline(measures.SPREAD_REF_USD, color=fs.RED, lw=1.3, ls="--",
+                  label=f"median spread {measures.SPREAD_REF_USD:.2f} USD")
+    ax[0].set_xscale("log")
+    ax[0].set_xlim(0.01, 200.0)
+    ax[0].set_ylim(0.0, 100.0)
+    ax[0].set_xlabel("|mid(t + h) − mid(t)| (USD, log)")
+    ax[0].set_ylabel("share of windows at or under it (%)")
+    ax[0].set_title("the distribution of the move", fontsize=10)
+    ax[0].legend(fontsize=8, loc="upper left")
+    ax[0].grid(alpha=0.25)
+
+    labels = [f"{h} s" for h in horizons]
+    pcts = [results[h].pct_ge_threshold for h in horizons]
+    bars = ax[1].bar(labels, pcts, color=[cols[h] for h in horizons], width=0.55)
+    for bar, pct in zip(bars, pcts):
+        ax[1].annotate(f"{pct:.1f} %",
+                       xy=(bar.get_x() + bar.get_width() / 2, pct), xytext=(0, 3),
+                       textcoords="offset points", ha="center", fontsize=9, color=fs.TEXT)
+    ax[1].set_ylim(0.0, 100.0)
+    ax[1].set_ylabel("windows moving at least the spread (%)")
+    ax[1].set_title("how often the mid moves further than the whole spread", fontsize=10)
+    ax[1].grid(alpha=0.25, axis="y")
+
+    fig.suptitle("How far the mid moves — Binance BTC/USDT, 2022-10-01, 863,465 snapshots",
+                 fontsize=11)
+    fig.tight_layout()
+    out = IMG / "mid-moves.png"
+    fig.savefig(out)
+    plt.close(fig)
+    print("wrote", out.name)
+    for h in horizons:
+        r = results[h]
+        print(f"  {h:>2} s: {r.windows:,} windows, median {r.median_usd:.2f}, "
+              f"p90 {r.p90_usd:.2f}, p99 {r.p99_usd:.2f}, worst {r.worst_usd:.2f}, "
+              f"{r.pct_ge_threshold:.1f} % at or above {r.threshold_usd:.2f} USD")
+
+
 def main() -> int:
     IMG.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -384,6 +445,7 @@ def main() -> int:
     chart_ladder(bp, bs, ap, as_, ts)
     chart_cumulative(c)
     chart_spread(book, measures.spread_and_mid(book))
+    chart_mid_moves(book)
     d = measures.depth_at_row(snap, ROW)
     chart_walk_step(c, d)
     chart_heatmap(ts_all)

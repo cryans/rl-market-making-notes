@@ -214,6 +214,25 @@ class MinuteBins:
         return self.prints > 0
 
 
+@dataclass(frozen=True, slots=True)
+class MidMoveSeries:
+    """The mid's move over one horizon — the series `mid_moves` reduces.
+
+    One entry per snapshot that has a later snapshot to compare against: `ts_ns` is
+    where the window opens and `move_usd` the absolute distance to the mid at the first
+    snapshot at or after `t + horizon_s` (the **asof** join). A window with nothing late
+    enough inside the file is dropped, which is what the SQL's `ASOF JOIN` does too —
+    so the 1 s series has 863,455 entries, the 60 s one 862,865.
+    """
+
+    horizon_s: int
+    ts_ns: I64
+    move_usd: F64
+
+    def __len__(self) -> int:
+        return int(self.move_usd.size)
+
+
 # =========================================================== the result types
 
 @dataclass(frozen=True, slots=True)

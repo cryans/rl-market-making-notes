@@ -5,12 +5,12 @@ Pure functions over the types in `schema.py`: no paths, no file handling, no bar
 arrays. `load.py` reads the parquet; this module only reduces what it produced.
 
 The four published measures are `spread_and_mid`, `mid_moves`, `depth_at_row` and
-`minute_volume`. `depth_curve`, `minute_bins`, `book_cadence` and `trade_cadence`
-produce the series the charts draw and the numbers the pages quote; the measures are
-reductions of them, so a chart and a sentence cannot disagree.
+`minute_volume`. `depth_curve`, `mid_move_series`, `minute_bins`, `book_cadence` and
+`trade_cadence` produce the series the charts draw and the numbers the pages quote;
+the measures are reductions of them, so a chart and a sentence cannot disagree.
 
-`tools/sql_measures.py` computes the same four measures in SQL and returns the same
-result types. `tools/test_measures.py` asserts that the two agree — and that both
+`datastudy/sql_measures.py` computes the same four measures in SQL and returns the
+same result types. `tests/test_measures.py` asserts that the two agree — and that both
 are right, against a fixture worked out by hand.
 
 `grid_step` and `prints_below_notional` are what the venue's rules page measures off
@@ -27,8 +27,9 @@ from statistics import median
 import numpy as np
 
 from datastudy.schema import (BookCadence, BookSeries, BookSnapshot, DepthAtRow, DepthCurve,
-                    DepthCurveSide, GridStep, LadderCoverage, LadderSeries, MidMoves,
-                    MinuteBins, MinuteVolume, SpreadAndMid, TradeCadence, TradeSeries)
+                    DepthCurveSide, GridStep, LadderCoverage, LadderSeries, MidMoveSeries,
+                    MidMoves, MinuteBins, MinuteVolume, SpreadAndMid, TradeCadence,
+                    TradeSeries)
 
 DAY_START_NS: int = 1664582400000000000      # 2022-10-01 00:00:00 UTC
 DAY_END_NS: int = 1664668800000000000        # 2022-10-02 00:00:00 UTC
@@ -85,6 +86,20 @@ def depth_curve(snapshot: BookSnapshot, row: int = 0) -> DepthCurve:
                       bid=side(snapshot.bids), ask=side(snapshot.asks))
 
 
+def mid_move_series(book: BookSeries, seconds: int) -> MidMoveSeries:
+    """The mid's move over `seconds`, one entry per window — what `mid_moves` reduces.
+
+    The horizon is an **asof** join: for each snapshot, the first snapshot at or after
+    `t + seconds`. A snapshot with no later one inside the file is dropped, which is
+    what the SQL's `ASOF JOIN` does too.
+    """
+    ts, mid = book.ts_ns, book.mid_usd
+    j = np.searchsorted(ts, ts + np.int64(int(seconds) * 10**9), side="left")
+    keep = j < ts.size
+    return MidMoveSeries(horizon_s=int(seconds), ts_ns=ts[keep],
+                         move_usd=np.abs(mid[j[keep]] - mid[keep]))
+
+
 # ================================ the four published measures (reductions)
 
 def spread_and_mid(book: BookSeries) -> SpreadAndMid:
@@ -105,14 +120,10 @@ def spread_and_mid(book: BookSeries) -> SpreadAndMid:
 def mid_moves(book: BookSeries, seconds: int, threshold_usd: float = SPREAD_REF_USD) -> MidMoves:
     """How far the mid moves over `seconds`, and how often that beats the threshold.
 
-    The horizon is an **asof** join: for each snapshot, the first snapshot at or
-    after `t + seconds`. A snapshot with no later one inside the file is dropped,
-    which is what the SQL's `ASOF JOIN` does too.
+    A reduction of `mid_move_series`: the windows the chart draws are the windows this
+    counts, so a plotted curve and a printed percentage cannot disagree.
     """
-    ts, mid = book.ts_ns, book.mid_usd
-    j = np.searchsorted(ts, ts + np.int64(int(seconds) * 10**9), side="left")
-    keep = j < ts.size
-    move = np.abs(mid[j[keep]] - mid[keep])
+    move = mid_move_series(book, seconds).move_usd
 
     return MidMoves(
         seconds=int(seconds),

@@ -29,7 +29,7 @@ tools/                  the scripts: fetch_data, fetch_market_rules, archive_sou
 sources/                the manifest and the copies that licensing allows to be
                         published; the copyrighted one stays git-ignored
 tests/                  the checks — 31 of them
-docs/                   the notes: 15 pages, 7 charts, the fixture CSVs
+docs/                   the notes: 15 pages, 8 charts, the fixture CSVs
 .github/workflows/      type-check, test, and a strict docs build
 ```
 

@@ -17,7 +17,7 @@ CSV so they can be checked in a spreadsheet.
 - **`load.py` — the only module that reads parquet.** `book_series(path)`,
   `trade_series(path)`, `snapshot(path, row)` return the types above.
 - **`measures.py` — the calculation.** Pure functions over those types: no paths, no
-  file handling. **series** (`depth_curve`, `minute_bins`, `book_cadence`,
+  file handling. **series** (`depth_curve`, `mid_move_series`, `minute_bins`, `book_cadence`,
   `trade_cadence`) produce what the charts draw; **measures** (`spread_and_mid`,
   `mid_moves`, `depth_at_row`, `minute_volume`) reduce a series to the numbers these
   pages publish.

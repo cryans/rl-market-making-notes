@@ -34,7 +34,7 @@ depth = measures.depth_at_row(snap, 431744)  # DepthAtRow
 | layer | types | built by | used by |
 | --- | --- | --- | --- |
 | **row** | `Level`, `BookSnapshot`, `Trade` | `load.snapshot`, `load.trades`, `fixture` | one row at a time; the fixture |
-| **column** | `BookSeries`, `TradeSeries`, `MinuteBins`, `LadderSeries` | `load.book_series`, `load.trade_series`, `measures.minute_bins`, `load.ladder_series` | the measures, the charts |
+| **column** | `BookSeries`, `TradeSeries`, `MinuteBins`, `MidMoveSeries`, `LadderSeries` | `load.book_series`, `load.trade_series`, `measures.minute_bins`, `measures.mid_move_series`, `load.ladder_series` | the measures, the charts |
 | **result** | `SpreadAndMid`, `MidMoves`, `DepthAtRow`, `LadderCoverage`, `MinuteVolume`, `DepthCurve`, `BookCadence`, `TradeCadence` | `measures.*`, `sql_measures.*` | the pages, the tests |
 
 Row types exist because one row is what you can look at — and what
@@ -124,6 +124,21 @@ Derived properties: `minutes`, `present` (which minutes have prints).
 **The nine rows stamped `2022-09-30 23:59:59.989` are excluded, not clipped.** A
 clipped bin disagrees with the SQL, which filters them out — that disagreement was
 live in the trades chart until the chart was pointed at `minute_bins`.
+
+### `MidMoveSeries`
+
+The mid's move over one horizon — one entry per snapshot that has a later snapshot to
+compare against. `mid_moves` is a reduction of it, and the mid-moves chart draws it.
+
+| field | type | parquet column |
+| --- | --- | --- |
+| `horizon_s` | `int` | — the horizon the window was cut at |
+| `ts_ns` | `I64` | `timestamp` of the snapshot the window opens on |
+| `move_usd` | `F64` | \|mid(t + h) − mid(t)\|, from `bid_0_price` and `ask_0_price` |
+
+Derived: `len()` — the number of windows. The **asof** join drops the tail of the day:
+863,455 windows at 1 s, 863,365 at 10 s and 862,865 at 60 s, which is the 100 ms grid's
+worth of snapshots with nothing late enough to compare against.
 
 ### `LadderSeries`
 

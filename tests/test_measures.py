@@ -552,6 +552,16 @@ def test_measures_are_reductions_of_the_series(book, trades, snapshot):
     assert vol.vol_max_btc == pytest.approx(float(bins.vol_btc.max()), rel=1e-12)
     assert vol.n_minutes == int(bins.present.sum())
 
+    # the mid-moves measure counts exactly the windows the chart's series holds
+    moves = M.mid_move_series(book, 1)
+    mm = M.mid_moves(book, 1)
+    assert moves.horizon_s == 1
+    assert mm.windows == len(moves)
+    assert mm.median_usd == pytest.approx(float(np.median(moves.move_usd)), rel=1e-12)
+    assert mm.worst_usd == pytest.approx(float(moves.move_usd.max()), rel=1e-12)
+    assert mm.pct_ge_threshold == pytest.approx(
+        100 * (moves.move_usd >= mm.threshold_usd).mean(), rel=1e-12)
+
     # the depth measure reads the same cumulative curve the chart plots
     for target, dist in zip(got.targets_btc, got.bid_usd):
         k = int(np.searchsorted(curve.bid.cum_btc, target))
