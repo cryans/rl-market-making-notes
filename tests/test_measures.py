@@ -460,7 +460,10 @@ def test_real_sample_headlines(real_book, real_trades):
         assert (round(v.median_usd, 2), round(v.p90_usd, 2), round(v.p99_usd, 2),
                 round(v.worst_usd, 2), round(v.pct_ge_threshold, 1)) == want, seconds
 
-    d = M.depth_at_row(load.snapshot(REAL_BOOK, 431744), 431744)
+    # the row the pages quote is derived from the moment, not written down
+    row = M.row_at(real_book, M.NOON_NS)
+    assert row == 431744
+    d = M.depth_at_row(load.snapshot(REAL_BOOK, row), row)
     assert tuple(round(x, 2) for x in d.bid_usd) == (0.44, 0.60, 0.72)
     assert tuple(round(x, 2) for x in d.ask_usd) == (0.98, 0.99, 1.10)
     assert d.mid_usd == pytest.approx(19312.155, abs=1e-9)

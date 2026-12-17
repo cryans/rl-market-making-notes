@@ -37,6 +37,7 @@ from datastudy.schema import (BookCadence, BookSeries, BookSnapshot, DepthAtRow,
 
 DAY_START_NS: int = 1664582400000000000      # 2022-10-01 00:00:00 UTC
 DAY_END_NS: int = 1664668800000000000        # 2022-10-02 00:00:00 UTC
+NOON_NS: int = DAY_START_NS + 12 * 3600 * 10**9    # 12:00:00 UTC — the moment the pages quote
 MINUTE_NS: int = 60 * 10**9
 MINUTES_PER_DAY: int = 1440
 
@@ -54,6 +55,17 @@ MID_BIN_USD: float = 1.0
 
 
 # ================================================================== the series
+
+def row_at(book: BookSeries, ts_ns: int) -> int:
+    """The row of the first snapshot at or after `ts_ns` — an asof lookup, the same
+    `searchsorted(side="left")` `mid_move_series` does.
+
+    The pages name their row by its index (431,744 on this day) and the charts draw it,
+    but the index is not what was chosen: the moment was — `NOON_NS`, 12:00:00 UTC — and
+    on a 10 Hz grid the row follows from it. 431,744 is what this returns for noon.
+    """
+    return int(np.searchsorted(book.ts_ns, np.int64(ts_ns), side="left"))
+
 
 def minute_bins(trades: TradeSeries) -> MinuteBins:
     """The tape in one-minute bins of the day.

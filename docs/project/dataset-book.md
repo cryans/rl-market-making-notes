@@ -38,7 +38,8 @@ How to read it — this is the only picture you need for the whole project:
    of a 19,312 USD price — and the bar lengths are on a **log scale**, because
    resting sizes run from 0.0006 to 1.43 BTC.
 
-That picture is row **431,744** — 12:00:00.048 UTC. Every other row is the same
+That picture is row **431,744** — 12:00:00.048 UTC, the first snapshot at or after
+noon, which is the rule the charts use to find it. Every other row is the same
 thing, 100 ms later.
 
 ## The first five rows of the file

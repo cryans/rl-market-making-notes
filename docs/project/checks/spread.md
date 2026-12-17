@@ -2,9 +2,10 @@
 
 ![The spread and the mid at one moment in the book](../../img/spread-and-mid.png)
 
-*Row 460,405 of [the book table](../dataset-book.md) — one snapshot of the ladder,
-[the raw data](../rows.md). Best bid **19,274.90**, best ask **19,275.45**: the spread is
-the gap between them, **0.55 USD**, and the mid is halfway, **19,275.175**. The x axis is
+*Row 431,744 of [the book table](../dataset-book.md) — one snapshot of the ladder, and
+the same row the depth chart draws — [the raw data](../rows.md). Best bid **19,311.71**,
+best ask **19,312.60**: the spread is the gap between them, **0.89 USD**, and the mid is
+halfway, **19,312.155**. The x axis is
 **distance from the mid** in USD — the mid sits at 0 and the bid side runs negative, the
 same convention as the depth chart. The faint ticks a level behind the touch are levels
 1 — the ladder continues outwards from there. The three dashed spans are the day's own
@@ -26,7 +27,7 @@ distribution of the spread and the mid over the day?
 
 **Reading the chart.** The spread is one number for the whole book at one instant: the
 distance between the best price a seller is quoting and the best price a buyer is
-bidding. This row's is **0.55 USD**. The three dashed spans are the same number for the
+bidding. This row's is **0.89 USD**. The three dashed spans are the same number for the
 day, on the same axis: median **0.41 USD** — the width half the snapshots sit at or
 under — mean **0.426**, p99 **1.36**. The mean sitting that close to the median is the
 shape of the distribution: a **0.01 USD** tick, 0.21 bps of a 19,325.8 mid, a thin tail

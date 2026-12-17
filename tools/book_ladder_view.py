@@ -1,8 +1,8 @@
 """View one book row as a ladder — ASCII in the terminal and a PNG in tools/out/.
 
-Reads a single row of the sample `book` table (default row 431744 = 12:00:00.048
-UTC on 2022-10-01, the row the published ladder picture draws) and shows all 20
-price levels per side with the size resting at each.
+Reads a single row of the sample `book` table (default: the first snapshot at or
+after 12:00:00 UTC on 2022-10-01 — row 431,744, the row the published ladder picture
+draws) and shows all 20 price levels per side with the size resting at each.
 
 Run:
     python3 tools/book_ladder_view.py [--row N]
@@ -20,11 +20,18 @@ import pyarrow.parquet as pq
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import figure_style as fs  # noqa: E402
+from datastudy.measures import NOON_NS  # noqa: E402
 
 BOOK = (HERE / "data" / "sample.crypto.lake" / "book" / "exchange=BINANCE"
         / "symbol=BTC-USDT" / "dt=2022-10-01" / "1.snappy.parquet")
 OUT = HERE / "out"
 LEVELS = 20
+
+
+def noon_row() -> int:
+    """The first snapshot at or after 12:00:00 UTC — `measures.row_at`, off the file."""
+    ts = pq.read_table(BOOK, columns=["timestamp"]).column("timestamp").to_numpy()
+    return int(np.searchsorted(ts, np.int64(NOON_NS), side="left"))
 
 
 def read_row(row: int):
@@ -113,10 +120,12 @@ def chart(bp, bs, ap, as_, out_path, row):
 
 def main() -> int:
     ap_ = argparse.ArgumentParser()
-    ap_.add_argument("--row", type=int, default=431744)
+    ap_.add_argument("--row", type=int, default=None,
+                     help="row index; the default is the noon snapshot")
     a = ap_.parse_args()
-    bp, bs, ap, as_, ts, rts, seq = read_row(a.row)
-    print(f"row {a.row}  timestamp {ts}  receipt {rts}  sequence_number {seq}\n")
+    row = a.row if a.row is not None else noon_row()
+    bp, bs, ap, as_, ts, rts, seq = read_row(row)
+    print(f"row {row}  timestamp {ts}  receipt {rts}  sequence_number {seq}\n")
     lo, hi = 5e-4, 1.5
     ascii_ladder(bp, bs, ap, as_, lo, hi)
     print(f"\ntotals: bids {bs.sum():.3f} BTC over {LEVELS} levels, asks {as_.sum():.3f} BTC; "

@@ -26,8 +26,6 @@ from datastudy import load, measures  # noqa: E402
 
 BOOK, TRADES = load.data_dir(HERE)          # tools/data/... (see fetch_data.py)
 IMG = HERE.parent / "docs" / "img"
-ROW_SHORT = 22                              # 00:00:02.234 UTC — first row short of 2 BTC
-ROW_OK = 431744                             # 12:00:00.048 UTC — the published depth row
 
 
 def chart_coverage(thin_btc, cov):
@@ -68,7 +66,7 @@ def chart_coverage(thin_btc, cov):
     print("wrote", out.name)
 
 
-def chart_row(short, covered):
+def chart_row(short, covered, row_short):
     """One row whose ladder stops short, against one that does not."""
     import matplotlib
     matplotlib.use("Agg")
@@ -108,7 +106,7 @@ def chart_row(short, covered):
     ax.set_ylim(0, 5.6)
     ax.set_xlabel("distance from the mid (USD) — bids left, asks right")
     ax.set_ylabel("BTC available, cumulative")
-    ax.set_title("Row 22: the ladder ends before the target\n"
+    ax.set_title(f"Row {row_short}: the ladder ends before the target\n"
                  "every visible level, walked outwards from the mid",
                  fontsize=9.5, color=fs.TEXT)
     ax.grid(alpha=0.2)
@@ -127,9 +125,13 @@ def main() -> int:
 
     chart_coverage(lad.thin_total_btc, cov)
 
-    short = measures.depth_curve(load.snapshot(BOOK, ROW_SHORT), ROW_SHORT)
-    covered = measures.depth_curve(load.snapshot(BOOK, ROW_OK), ROW_OK)
-    chart_row(short, covered)
+    # both rows are derived, not written down: the first whose thinner side cannot
+    # fill the largest target, and the noon row the depth page quotes
+    row_short = int(np.argmax(lad.thin_total_btc < measures.TARGETS_BTC[-1]))
+    row_ok = measures.row_at(load.book_series(BOOK), measures.NOON_NS)
+    short = measures.depth_curve(load.snapshot(BOOK, row_short), row_short)
+    covered = measures.depth_curve(load.snapshot(BOOK, row_ok), row_ok)
+    chart_row(short, covered, row_short)
 
     print(f"\n{cov.snapshots:,} snapshots, {cov.levels_visible} levels a side")
     for target, rows, pct, med in zip(cov.targets_btc, cov.rows_short,
@@ -138,10 +140,10 @@ def main() -> int:
               f"the thin side holds {med:.2f} BTC there")
     print(f"  thinner side, all rows: {cov.thin_side_median_all_btc:.2f} BTC median")
     print(f"  window (mid -> furthest visible level): {cov.window_median_usd:.2f} USD median")
-    print(f"  row {ROW_SHORT}: bid {short.bid.cum_btc[-1]:.2f} BTC within "
+    print(f"  row {row_short}: bid {short.bid.cum_btc[-1]:.2f} BTC within "
           f"{short.bid.dist_usd[-1]:.2f} USD, ask {short.ask.cum_btc[-1]:.2f} BTC within "
           f"{short.ask.dist_usd[-1]:.2f} USD")
-    print(f"  row {ROW_OK:,}: bid {covered.bid.cum_btc[-1]:.2f} BTC, "
+    print(f"  row {row_ok:,}: bid {covered.bid.cum_btc[-1]:.2f} BTC, "
           f"ask {covered.ask.cum_btc[-1]:.2f} BTC in view")
     return 0
 

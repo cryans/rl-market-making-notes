@@ -37,8 +37,6 @@ BOOK = (HERE / "data" / "sample.crypto.lake" / "book" / "exchange=BINANCE"
         / "symbol=BTC-USDT" / "dt=2022-10-01" / "1.snappy.parquet")
 IMG = HERE.parent / "docs" / "img"
 OUT = HERE / "out"          # heatmaps: tried and set aside, kept out of docs/
-ROW = 431744            # 12:00:00.048 UTC
-SPREAD_ROW = 460405     # 12:47:47.907 UTC — a 0.55 USD spread, clear of the median and 0.50
 LEVELS = 20
 WINDOW = 600            # snapshots = 60 s at 10 Hz
 
@@ -58,7 +56,7 @@ def load_row(row: int):
     return c.bid.price_usd, c.bid.size_btc, c.ask.price_usd, c.ask.size_btc, c.ts_ns
 
 
-def chart_ladder(bp, bs, ap, as_, ts):
+def chart_ladder(bp, bs, ap, as_, ts, row):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -93,7 +91,7 @@ def chart_ladder(bp, bs, ap, as_, ts):
                 xytext=(-as_[0] * 2.6, ap[0] + 0.45), ha="right", fontsize=8,
                 color=fs.RED, arrowprops=dict(arrowstyle="->", color=fs.RED, lw=0.9))
     ax.set_ylabel("price (USD)")
-    ax.set_title(f"One book row, all 20 levels per side — row {ROW:,}, 12:00:00 UTC 2022-10-01\n"
+    ax.set_title(f"One book row, all 20 levels per side — row {row:,}, 12:00:00 UTC 2022-10-01\n"
                  f"bar length = BTC resting at that price; the whole ladder is "
                  f"{ap[-1]-bp[-1]:.2f} USD tall around a {mid:,.0f} USD price", fontsize=10)
     ax.grid(axis="y", alpha=0.2)
@@ -139,7 +137,7 @@ def chart_cumulative(c):
                         arrowprops=dict(arrowstyle="->", color=col, lw=0.8))
     ax.set_xlabel("distance from the mid (USD)")
     ax.set_ylabel("BTC available, cumulative")
-    ax.set_title(f"The same row as a depth curve — row {ROW:,}\n"
+    ax.set_title(f"The same row as a depth curve — row {c.row:,}\n"
                  "how much resting BTC you could trade into at each price, "
                  "summed outwards from the touch", fontsize=10)
     ax.grid(alpha=0.2)
@@ -323,13 +321,13 @@ def chart_heatmap_binned(ts_all, band=2.0, binw=0.1):
     return mat
 
 
-def chart_spread(snap, m):
+def chart_spread(snap, m, row):
     """One moment in the book: the best bid, the best ask, the spread and the mid.
 
-    `snap` is a `BookSnapshot` — row `SPREAD_ROW`, chosen for a spread well clear of the
-    day's median so the two spans below read as two widths — so every number drawn is
-    that row's own; `m` is the day's `measures.spread_and_mid`. Level 1 either side is
-    drawn faint: the gap is between two prices of a ladder, not two prices on their own.
+    `snap` is the `BookSnapshot` of `row` — the same noon row the depth chart draws, so
+    every number on the picture is that row's own and the two pages quote one moment;
+    `m` is the day's `measures.spread_and_mid`. Level 1 either side is drawn faint: the
+    gap is between two prices of a ladder, not two prices on their own.
 
     The x axis is **distance from the mid**, as on the depth chart: the mid is 0 and the
     bid side runs negative. Absolute prices are carried by the four labels instead.
@@ -395,7 +393,7 @@ def chart_spread(snap, m):
     at = dt.datetime.fromtimestamp(snap.ts_ns / 1e9, dt.UTC)
     ax.set_xlabel(f"distance from the mid, USD — the mid is {mid:,.3f}")
     ax.set_title(
-        f"One moment in the book — row {SPREAD_ROW:,}, "
+        f"One moment in the book — row {row:,}, "
         f"{at:%Y-%m-%d %H:%M:%S}.{at.microsecond // 1000:03d} UTC\n"
         f"the spread is the gap between the best bid and the best ask; the mid is "
         f"halfway between them", fontsize=10)
@@ -545,23 +543,25 @@ def chart_mid_moves(book):
 def main() -> int:
     IMG.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    snap = load.snapshot(BOOK, ROW)
-    c = measures.depth_curve(snap, ROW)
-    bp, bs, ap, as_, ts = c.bid.price_usd, c.bid.size_btc, c.ask.price_usd, c.ask.size_btc, c.ts_ns
     book = load.book_series(BOOK)
     ts_all = book.ts_ns
-    chart_ladder(bp, bs, ap, as_, ts)
+    # the row is not chosen, the moment is: first snapshot at or after 12:00:00 UTC
+    row = measures.row_at(book, measures.NOON_NS)
+    snap = load.snapshot(BOOK, row)
+    c = measures.depth_curve(snap, row)
+    bp, bs, ap, as_, ts = c.bid.price_usd, c.bid.size_btc, c.ask.price_usd, c.ask.size_btc, c.ts_ns
+    chart_ladder(bp, bs, ap, as_, ts, row)
     chart_cumulative(c)
     sm = measures.spread_and_mid(book)
-    chart_spread(load.snapshot(BOOK, SPREAD_ROW), sm)
+    chart_spread(snap, sm, row)
     chart_histograms(book, sm)
     chart_mid_moves(book)
-    d = measures.depth_at_row(snap, ROW)
+    d = measures.depth_at_row(snap, row)
     chart_walk_step(c, d)
     chart_heatmap(ts_all)
     chart_heatmap_binned(ts_all)
     # numbers for the page text — from the measure, not recomputed here
-    print(f"\nrow {ROW}: mid {c.mid_usd:,.2f}, spread {c.spread_usd:.2f}")
+    print(f"\nrow {row}: mid {c.mid_usd:,.2f}, spread {c.spread_usd:.2f}")
     for label, distances in (("bids", d.bid_usd), ("asks", d.ask_usd)):
         for target, dist in zip(d.targets_btc, distances):
             print(f"  {label}: {target:g} BTC available within {dist:.2f} USD of mid")
