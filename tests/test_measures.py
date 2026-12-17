@@ -441,11 +441,14 @@ def test_real_sample_headlines(real_book, real_trades):
     assert round(s.pct_le_half_usd, 1) == 59.5
     assert round(s.mid_mean_usd, 1) == 19325.8
 
-    for seconds, want in ((1, (0.29, 1.17, 4.19, 36.11, 37.8)),
-                          (10, (1.17, 4.90, 12.20, 85.32, 79.2)),
+    # the threshold is not a constant in the file: it is this book's median spread,
+    # so every percentage below is "moved at least as far as the spread"
+    for seconds, want in ((1, (0.29, 1.17, 4.19, 36.11, 38.0)),
+                          (10, (1.17, 4.90, 12.20, 85.32, 79.3)),
                           (60, (3.40, 11.69, 25.60, 112.05, 92.5))):
         v = M.mid_moves(real_book, seconds)
         assert v.seconds == seconds
+        assert v.threshold_usd == pytest.approx(s.spread_median_usd, rel=1e-12)
         assert (round(v.median_usd, 2), round(v.p90_usd, 2), round(v.p99_usd, 2),
                 round(v.worst_usd, 2), round(v.pct_ge_threshold, 1)) == want, seconds
 

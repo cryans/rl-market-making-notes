@@ -140,8 +140,8 @@ Measured on the mid price across the day:
 
 | move in the mid | median | p90 | p99 | worst | windows where it moves ≥ the 0.41 USD spread |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 s | 0.29 USD | 1.17 | 4.19 | 36.11 | **37.8 %** |
-| 10 s | 1.17 | 4.90 | 12.20 | 85.32 | **79.2 %** |
+| 1 s | 0.29 USD | 1.17 | 4.19 | 36.11 | **38.0 %** |
+| 10 s | 1.17 | 4.90 | 12.20 | 85.32 | **79.3 %** |
 | 60 s | 3.40 | 11.69 | 25.60 | 112.05 | **92.5 %** |
 
 **The price moves further than the entire spread in four out of five ten-second

@@ -504,8 +504,9 @@ def chart_mid_moves(book):
         xs = move[move > 0]                       # log x: the zeros cannot be plotted
         share = 100.0 * np.searchsorted(move, xs, side="right") / move.size
         ax[0].plot(xs, share, color=cols[h], lw=1.5, label=f"{h} s horizon")
-    ax[0].axvline(measures.SPREAD_REF_USD, color=fs.RED, lw=1.3, ls="--",
-                  label=f"median spread {measures.SPREAD_REF_USD:.2f} USD")
+    ref = results[horizons[0]].threshold_usd      # the median spread, derived in measures
+    ax[0].axvline(ref, color=fs.RED, lw=1.3, ls="--",
+                  label=f"median spread {ref:.2f} USD")
     ax[0].set_xscale("log")
     ax[0].set_xlim(0.01, 200.0)
     ax[0].set_ylim(0.0, 100.0)

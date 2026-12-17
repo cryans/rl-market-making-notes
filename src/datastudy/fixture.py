@@ -163,16 +163,17 @@ EXPECTED_SPREAD = SpreadAndMid(
 )
 
 # |d mid| over 1 s = [0.50, 0.30, 1.10, 0.40] -> median 0.45, p90 0.92,
-# p99 = 0.5 + 0.97*0.6 = 1.082, worst 1.10; 2 of 4 are >= 0.41
+# p99 = 0.5 + 0.97*0.6 = 1.082, worst 1.10. The threshold is this book's own median
+# spread — 0.40 USD, the middle of [0.20, 0.40, 0.40, 0.40, 0.80] — so 3 of 4 clear it.
 EXPECTED_MOVES_1S = MidMoves(
     seconds=1,
-    threshold_usd=0.41,
+    threshold_usd=0.40,
     windows=4,
     median_usd=0.45,
     p90_usd=0.92,
     p99_usd=1.082,
     worst_usd=1.10,
-    pct_ge_threshold=50.0,
+    pct_ge_threshold=75.0,
 )
 
 # row 0: mid 100.20; bids 100.00/99.90/99.80 cum 1,3,6; asks 100.40/100.50/100.60

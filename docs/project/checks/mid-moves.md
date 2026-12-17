@@ -16,8 +16,8 @@ further than the whole spread, over 1 s, 10 s and 60 s?
 1 s, 863,365 at 10 s, 862,865 at 60 s, the tail of the day having nothing late enough
 to compare against. The median window moves **0.29 USD** at 1 s, **1.17** at 10 s and
 **3.40** at 60 s. Read each curve where it crosses the dashed line and you have the
-right-hand panel: the mid moves further than the whole spread in **37.8 %** of
-one-second windows, **79.2 %** of ten-second ones and **92.5 %** of minute-long ones.
+right-hand panel: the mid moves further than the whole spread in **38.0 %** of
+one-second windows, **79.3 %** of ten-second ones and **92.5 %** of minute-long ones.
 
 ✓ `test_mid_moves_sql_is_right` · ✓ `test_mid_moves_python_is_right` — [the check](#the-check)
 
@@ -25,19 +25,27 @@ one-second windows, **79.2 %** of ten-second ones and **92.5 %** of minute-long 
 
 ```sql
 WITH m AS (SELECT timestamp AS ts, (bid_0_price + ask_0_price) / 2 AS mid
-           FROM book ORDER BY ts)
+           FROM book ORDER BY ts),
+     spread_ref AS (SELECT median(ask_0_price - bid_0_price) AS r FROM book)
 SELECT count(*)                                                          AS windows,
        median(abs(b.mid - a.mid))                                        AS median,
        quantile_cont(abs(b.mid - a.mid), 0.90)                           AS p90,
        quantile_cont(abs(b.mid - a.mid), 0.99)                           AS p99,
        max(abs(b.mid - a.mid))                                           AS worst,
-       100.0 * count(*) FILTER (abs(b.mid - a.mid) >= 0.41) / count(*)  AS pct_ge_ref
+       100.0 * count(*) FILTER (abs(b.mid - a.mid) >= (SELECT r FROM spread_ref)) / count(*) AS pct_ge_ref,
+       (SELECT r FROM spread_ref) AS ref
 FROM m a
 ASOF JOIN m b ON b.ts >= a.ts + CAST(10 AS BIGINT) * 1000000000
 ```
 
 The `CAST(... AS BIGINT)` is not decoration: `10 * 1000000000` overflows int32 in
 DuckDB and the query fails.
+
+The threshold is **derived, not declared**: `spread_ref` is the median spread of the same
+book (`(SELECT r FROM spread_ref)` is what `{ref}` formats to), and the Python takes the
+same median off `book.spread_usd`. So the percentage means *moved at least as far as the
+spread* on whatever day the file holds — on this one 0.41 USD, on the fixture 0.40, with
+no constant in the code to go stale.
 
 ## Python — `src/datastudy/measures.py`
 
@@ -56,23 +64,31 @@ def mid_move_series(book: BookSeries, seconds: int) -> MidMoveSeries:
                          move_usd=np.abs(mid[j[keep]] - mid[keep]))
 
 
-def mid_moves(book: BookSeries, seconds: int, threshold_usd: float = SPREAD_REF_USD) -> MidMoves:
-    """How far the mid moves over `seconds`, and how often that beats the threshold.
+def mid_moves(book: BookSeries, seconds: int,
+              threshold_usd: float | None = None) -> MidMoves:
+    """How far the mid moves over `seconds`, and how often that beats the spread.
 
     A reduction of `mid_move_series`: the windows the chart draws are the windows this
     counts, so a plotted curve and a printed percentage cannot disagree.
+
+    The threshold is the **median spread of the same book** — the reference "did it move
+    further than the spread" is measured against — unless the caller passes one. It is
+    derived, not declared: on another day the percentage would follow that day's spread
+    rather than a number typed into this file.
     """
     move = mid_move_series(book, seconds).move_usd
+    threshold = float(np.median(book.spread_usd)) if threshold_usd is None \
+        else float(threshold_usd)
 
     return MidMoves(
         seconds=int(seconds),
-        threshold_usd=float(threshold_usd),
+        threshold_usd=threshold,
         windows=int(move.size),
         median_usd=float(np.median(move)),
         p90_usd=float(np.percentile(move, 90)),
         p99_usd=float(np.percentile(move, 99)),
         worst_usd=float(move.max()),
-        pct_ge_threshold=float(100 * (move >= threshold_usd).mean()),
+        pct_ge_threshold=float(100 * (move >= threshold).mean()),
     )
 ```
 
@@ -98,15 +114,17 @@ snapshot to compare against, and they drop the same ones.
 
 | horizon | median | p90 | p99 | worst | windows moving ≥ 0.41 USD |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 s | 0.29 | 1.17 | 4.19 | 36.11 | **37.8 %** |
-| 10 s | 1.17 | 4.90 | 12.20 | 85.32 | **79.2 %** |
+| 1 s | 0.29 | 1.17 | 4.19 | 36.11 | **38.0 %** |
+| 10 s | 1.17 | 4.90 | 12.20 | 85.32 | **79.3 %** |
 | 60 s | 3.40 | 11.69 | 25.60 | 112.05 | **92.5 %** |
 
 ## The check
 
 Fixture mids are `[100.20, 100.70, 100.40, 101.50, 101.90]`, one second apart, so
 over a 1 s horizon the four moves are `[0.50, 0.30, 1.10, 0.40]`: median **0.45**,
-p90 **0.92**, p99 **1.082**, worst **1.10**, and **2 of 4** above 0.41 (50.0 %).
+p90 **0.92**, p99 **1.082**, worst **1.10**, and **3 of 4** above the threshold (75.0 %)
+— the threshold being *that book's own* median spread, 0.40 USD, the middle of
+`[0.20, 0.40, 0.40, 0.40, 0.80]`.
 
 - `test_mid_moves_sql_is_right`, `test_mid_moves_python_is_right` — both against
   those hand-computed numbers

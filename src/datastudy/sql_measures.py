@@ -17,7 +17,6 @@ import numpy as np
 from datastudy.schema import (DepthAtRow, Histogram, LadderCoverage, MidMoves, MinuteVolume,
                               SpreadAndMid)
 
-SPREAD_REF_USD: float = 0.41
 TARGETS_BTC: tuple[float, ...] = (0.5, 1.0, 2.0)
 LEVELS = 20      # the published book table: 20 price levels per side
 
@@ -43,18 +42,27 @@ FROM (SELECT (bid_0_price + ask_0_price) / 2 AS mid,
 # ASOF, not equality: the book and the tape share no clock, and two snapshots can
 # share a millisecond. The first snapshot at or after t + horizon is the match, and
 # a snapshot with nothing that late is dropped.
+#
+# `{ref}` is the threshold: by default the median spread of the same book, read off
+# `spread_ref` rather than typed in, so the percentage is "did the mid move further
+# than the spread" on whatever day the query is pointed at.
 MID_MOVES_SQL = """
 WITH m AS (SELECT timestamp AS ts, (bid_0_price + ask_0_price) / 2 AS mid
-           FROM book ORDER BY ts)
+           FROM book ORDER BY ts),
+     spread_ref AS (SELECT median(ask_0_price - bid_0_price) AS r FROM book)
 SELECT count(*)                                                          AS windows,
        median(abs(b.mid - a.mid))                                        AS median,
        quantile_cont(abs(b.mid - a.mid), 0.90)                           AS p90,
        quantile_cont(abs(b.mid - a.mid), 0.99)                           AS p99,
        max(abs(b.mid - a.mid))                                           AS worst,
-       100.0 * count(*) FILTER (abs(b.mid - a.mid) >= {ref}) / count(*)  AS pct_ge_ref
+       100.0 * count(*) FILTER (abs(b.mid - a.mid) >= {ref}) / count(*) AS pct_ge_ref,
+       {ref} AS ref
 FROM m a
 ASOF JOIN m b ON b.ts >= a.ts + CAST({seconds} AS BIGINT) * 1000000000
 """
+
+# What `{ref}` is when no threshold is passed: the median spread of the same book.
+SPREAD_REF_SQL = "(SELECT r FROM spread_ref)"
 
 # The 20 levels are 40 columns; unpivot them back into rows, cumulative-sum from
 # the touch, and take the first level whose cumulative size reaches the target.
@@ -205,11 +213,14 @@ def spread_and_mid(con: duckdb.DuckDBPyConnection) -> SpreadAndMid:
 
 
 def mid_moves(con: duckdb.DuckDBPyConnection, seconds: int,
-              threshold_usd: float = SPREAD_REF_USD) -> MidMoves:
-    r = _row(con, MID_MOVES_SQL.format(seconds=int(seconds), ref=threshold_usd))
+              threshold_usd: float | None = None) -> MidMoves:
+    """The same measure from DuckDB; the threshold is the median spread of the same book
+    unless one is passed, and the query returns whichever it used."""
+    ref = SPREAD_REF_SQL if threshold_usd is None else repr(float(threshold_usd))
+    r = _row(con, MID_MOVES_SQL.format(seconds=int(seconds), ref=ref))
     return MidMoves(
         seconds=int(seconds),
-        threshold_usd=float(threshold_usd),
+        threshold_usd=float(r["ref"]),
         windows=int(r["windows"]),
         median_usd=float(r["median"]),
         p90_usd=float(r["p90"]),

@@ -40,10 +40,6 @@ DAY_END_NS: int = 1664668800000000000        # 2022-10-02 00:00:00 UTC
 MINUTE_NS: int = 60 * 10**9
 MINUTES_PER_DAY: int = 1440
 
-# The median spread of the real day: the reference the "did it move over the
-# spread" percentages are measured against.
-SPREAD_REF_USD: float = 0.41
-
 TARGETS_BTC: tuple[float, ...] = (0.5, 1.0, 2.0)
 
 # The distribution. The spread is binned in whole **ticks** — 5 of them, 0.05 USD —
@@ -170,23 +166,31 @@ def mid_histogram(book: BookSeries, bin_usd: float = MID_BIN_USD) -> Histogram:
     )
 
 
-def mid_moves(book: BookSeries, seconds: int, threshold_usd: float = SPREAD_REF_USD) -> MidMoves:
-    """How far the mid moves over `seconds`, and how often that beats the threshold.
+def mid_moves(book: BookSeries, seconds: int,
+              threshold_usd: float | None = None) -> MidMoves:
+    """How far the mid moves over `seconds`, and how often that beats the spread.
 
     A reduction of `mid_move_series`: the windows the chart draws are the windows this
     counts, so a plotted curve and a printed percentage cannot disagree.
+
+    The threshold is the **median spread of the same book** — the reference "did it move
+    further than the spread" is measured against — unless the caller passes one. It is
+    derived, not declared: on another day the percentage would follow that day's spread
+    rather than a number typed into this file.
     """
     move = mid_move_series(book, seconds).move_usd
+    threshold = float(np.median(book.spread_usd)) if threshold_usd is None \
+        else float(threshold_usd)
 
     return MidMoves(
         seconds=int(seconds),
-        threshold_usd=float(threshold_usd),
+        threshold_usd=threshold,
         windows=int(move.size),
         median_usd=float(np.median(move)),
         p90_usd=float(np.percentile(move, 90)),
         p99_usd=float(np.percentile(move, 99)),
         worst_usd=float(move.max()),
-        pct_ge_threshold=float(100 * (move >= threshold_usd).mean()),
+        pct_ge_threshold=float(100 * (move >= threshold).mean()),
     )
 
 

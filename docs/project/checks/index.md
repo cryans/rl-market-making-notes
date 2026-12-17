@@ -73,7 +73,7 @@ The fixture is [on its own page](fixture.md), with the arithmetic shown.
 | ---: | --- | --- | --- | --- | --- | --- |
 | 1 | [spread and mid](spread.md) | `SPREAD_SQL` | `measures.spread_and_mid` | 5 rows → median **0.40** | 863,465 rows → median **0.41** | `test_spread_and_mid_*_is_right` |
 | 2 | [the depth curve](depth.md) | `DEPTH_SQL` | `measures.depth_at_row` | row 0 → **0.20/0.20/0.30** | row 431,744 → **0.44/0.60/0.72** | `test_depth_*_is_right` |
-| 3 | [how far the mid moves](mid-moves.md) | `MID_MOVES_SQL` | `measures.mid_moves` | 4 windows → median **0.45** | 79.2 % of 10 s windows |
+| 3 | [how far the mid moves](mid-moves.md) | `MID_MOVES_SQL` | `measures.mid_moves` | 4 windows → median **0.45** | 79.3 % of 10 s windows |
 | 4 | [per-minute volume](minute-volume.md) | `MINUTE_VOLUME_SQL` | `measures.minute_volume` | 2 min → median **0.80** | 1,440 min → median **96.5** | `test_minute_volume_*_is_right` |
 
 One page goes a step further: [the spread and the mid](spread.md#the-distribution-over-the-day)

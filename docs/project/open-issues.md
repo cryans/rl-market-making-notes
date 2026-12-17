@@ -40,7 +40,7 @@ Other definitions this study has not run either:
   works one row out by hand and gets 0.6428 USD against a quoted 0.48.
 
 **Why it might matter.** These pages compare the mid's movement against the spread: the
-mid moves further than the whole spread in 79.2 % of ten-second windows ([how far the
+mid moves further than the whole spread in 79.3 % of ten-second windows ([how far the
 mid moves](checks/mid-moves.md)). A definition that moves the reference by 29 % of the
 spread is moving the thing being compared.
 
