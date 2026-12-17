@@ -36,8 +36,8 @@ nav:
       - The four measures, checked: project/checks/index.md
       - The worked example (1 sheet): project/checks/fixture.md
       - The types: project/checks/types.md
-      - 1. The depth curve: project/checks/depth.md
-      - 2. The spread and the mid: project/checks/spread.md
+      - 1. The spread and the mid: project/checks/spread.md
+      - 2. The depth curve: project/checks/depth.md
       - 3. How far the mid moves: project/checks/mid-moves.md
       - 4. Per-minute volume: project/checks/minute-volume.md
   - Open issues:

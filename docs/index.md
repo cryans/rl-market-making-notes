@@ -182,7 +182,7 @@ from the head of the file is an outlier, and it looks completely plausible.
 **The ladder is 20 levels wide, and sometimes that is not enough.** A snapshot shows
 the top 20 levels per side: a median **1.65 USD** from the mid (0.85 bps), holding a
 median **3.77 BTC** on the thinner side. On **9.2 % of the day** that is less than
-2 BTC, so the walk measure 1 makes has no answer there — the target is outside the
+2 BTC, so the walk measure 2 makes has no answer there — the target is outside the
 window, not beyond the market. Counted by `measures.ladder_coverage`, and asserted in
 the suite.
 

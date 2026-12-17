@@ -141,7 +141,7 @@ difference.
 
 | cell | what it is | formula |
 | --- | --- | --- |
-| `Q2` | the mid (from measure 2) — fill down through row 6 | `=(E2+K2)/2` |
+| `Q2` | the mid (from measure 1) — fill down through row 6 | `=(E2+K2)/2` |
 | `R2` | the target: this snapshot's time plus 1 s, in ns — fill down through row 6 | `=A2+1000000000` |
 | `S2` | last snapshot at or before the target — fill down through row 6 | `=MATCH(R2,$A$2:$A$6,1)` |
 | `T2` | first snapshot at or after it — fill down through row 6 | `=S2+IF(INDEX($A$2:$A$6,S2)=R2,0,1)` |

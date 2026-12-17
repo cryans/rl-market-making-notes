@@ -1,4 +1,4 @@
-# 1. The depth curve from 20 levels
+# 2. The depth curve from 20 levels
 
 ![Depth curve: how much BTC is available at each distance from the mid](../../img/book-cumulative-depth.png)
 

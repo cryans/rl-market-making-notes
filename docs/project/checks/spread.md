@@ -1,4 +1,4 @@
-# 2. The spread and the mid
+# 1. The spread and the mid
 
 ![The spread and the mid at one moment in the book](../../img/spread-and-mid.png)
 
