@@ -14,6 +14,8 @@
    answer, and it is the kind that survives review. `AT TIME ZONE 'UTC'` is not
    optional.
 
+✓ `test_minute_volume_sql_is_right` · ✓ `test_minute_volume_python_is_right` — [the check](#the-check)
+
 ## SQL — `src/datastudy/sql_measures.py`
 
 ```sql

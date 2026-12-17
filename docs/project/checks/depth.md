@@ -22,6 +22,8 @@ walk is longer. The 20 levels this file keeps span only **4.31 USD**, 0.02 % of 
 19,312 price, so the curve stops there — and on 9.2 % of the day it stops before the
 target.
 
+✓ `test_depth_sql_is_right` · ✓ `test_depth_python_is_right` — [the check](#the-check)
+
 ## SQL — `src/datastudy/sql_measures.py`
 
 The 20 levels are 40 columns, so the SQL unpivots them back into rows, cumulative-

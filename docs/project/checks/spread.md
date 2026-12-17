@@ -50,6 +50,8 @@ The ask side of the same row, measured from the mid:
 These two numbers are one definition among several — a size-weighted mid, for one —
 which is [an open issue](../open-issues.md).
 
+✓ `test_spread_and_mid_sql_is_right` · ✓ `test_spread_and_mid_python_is_right` — [the check](#the-check)
+
 ## SQL — `src/datastudy/sql_measures.py`
 
 ```sql

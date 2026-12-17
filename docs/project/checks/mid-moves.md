@@ -18,6 +18,8 @@ That is an **asof** join: `ASOF JOIN m b ON b.ts >= a.ts + horizon`. Both
 implementations drop the snapshots near the end of the file that have no later
 snapshot to compare against, and they drop the same ones.
 
+✓ `test_mid_moves_sql_is_right` · ✓ `test_mid_moves_python_is_right` — [the check](#the-check)
+
 ## SQL — `src/datastudy/sql_measures.py`
 
 ```sql
