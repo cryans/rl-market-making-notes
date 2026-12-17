@@ -2,13 +2,15 @@
 
 ![The spread and the mid at one moment in the book](../../img/spread-and-mid.png)
 
-*Row 431,763 of [the book table](../dataset-book.md) — one snapshot of the ladder,
-[the raw data](../rows.md). Best bid **19,309.48**, best ask **19,309.89**: the spread is
-the gap between them, **0.41 USD**, and the mid is halfway, **19,309.685**. The faint
+*Row 460,405 of [the book table](../dataset-book.md) — one snapshot of the ladder,
+[the raw data](../rows.md). Best bid **19,274.90**, best ask **19,275.45**: the spread is
+the gap between them, **0.55 USD**, and the mid is halfway, **19,275.175**. The faint
 ticks a level behind the touch are levels 1 — the ladder continues outwards from there.
 The dashed span is the day's median spread, `median(spread)` over all 863,465 snapshots:
-**0.41 USD**, the same width as this row's gap. The strip along the bottom is the day:
-the eight numbers `measures.spread_and_mid` returns, which the SQL below computes too.*
+**0.41 USD**, narrower than this row's gap. The strip along the bottom is the day: the
+eight numbers `measures.spread_and_mid` returns, which the SQL below computes too. (The
+row worked through further down is a different snapshot — row 431,763, whose 0.41 USD
+spread sits on the median.)*
 
 **The question.** Every snapshot has a best bid and a best ask. What is the
 distribution of the spread and the mid over the day?
@@ -22,10 +24,11 @@ distribution of the spread and the mid over the day?
 
 **Reading the chart.** The spread is one number for the whole book at one instant: the
 distance between the best price a seller is quoting and the best price a buyer is
-bidding. This row's **0.41 USD** is also the day's median, on a **0.01 USD** tick — 0.21
-bps of a 19,325.8 mid. The mid, halfway between the two, is the zero every other page
-measures from. Over the day the spread has a long but shallow tail: **59.5 %** of the
-863,465 snapshots sit at 0.50 USD or less, p90 is 0.88, p99 is 1.36, and the widest is
+bidding. This row's is **0.55 USD**; the dashed span is the day's median, **0.41 USD** —
+the width half the snapshots sit at or under, on a **0.01 USD** tick, 0.21 bps of a
+19,325.8 mid. The mid, halfway between bid and ask, is the zero every other page measures
+from. Over the day the spread has a long but shallow tail: **59.5 %** of the 863,465
+snapshots sit at 0.50 USD or less, p90 is 0.88, p99 is 1.36, and the widest is
 **15.62 USD**.
 
 ✓ `test_spread_and_mid_sql_is_right` · ✓ `test_spread_and_mid_python_is_right` — [the check](#the-check)

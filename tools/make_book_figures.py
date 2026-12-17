@@ -36,7 +36,7 @@ BOOK = (HERE / "data" / "sample.crypto.lake" / "book" / "exchange=BINANCE"
 IMG = HERE.parent / "docs" / "img"
 OUT = HERE / "out"          # heatmaps: tried and set aside, kept out of docs/
 ROW = 431744            # 12:00:00.048 UTC
-SPREAD_ROW = 431763     # 12:00:01.948 UTC — the row the spread page works through
+SPREAD_ROW = 460405     # 12:47:47.907 UTC — a 0.55 USD spread, clear of the median and 0.50
 LEVELS = 20
 WINDOW = 600            # snapshots = 60 s at 10 Hz
 
@@ -324,11 +324,12 @@ def chart_heatmap_binned(ts_all, band=2.0, binw=0.1):
 def chart_spread(snap, m):
     """One moment in the book: the best bid, the best ask, the spread and the mid.
 
-    `snap` is the `BookSnapshot` the spread page works through — row 431,763 — so the
-    four numbers are that row's own; `m` is the day's `measures.spread_and_mid`, printed
-    for context. Level 1 either side is drawn faint: the gap is between two prices of a
-    ladder, not between two prices on their own.
+    `snap` is a `BookSnapshot` — row `SPREAD_ROW`, chosen for a spread well clear of the
+    day's median so the two spans below read as two widths — so every number drawn is
+    that row's own; `m` is the day's `measures.spread_and_mid`. Level 1 either side is
+    drawn faint: the gap is between two prices of a ladder, not two prices on their own.
     """
+    import datetime as dt
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -342,12 +343,11 @@ def chart_spread(snap, m):
     for side in ("left", "right", "top"):
         ax.spines[side].set_visible(False)
 
-    # the ladder behind the touch, faint: level 1 a side
+    # the ladder behind the touch, faint: level 1 a side, unlabelled (the caption says
+    # what they are — two prices 0.2 USD apart are too close to carry text under them)
     for lv in (snap.bids[1], snap.asks[1]):
         ax.plot([lv.price_usd, lv.price_usd], [0.26, 0.38], color=fs.GREY, lw=1.0,
                 alpha=0.55)
-        ax.text(lv.price_usd, 0.16, f"level 1\n{lv.price_usd:,.2f}", ha="center",
-                va="top", fontsize=7.5, color=fs.GREY)
 
     # the price line, the touch, the mid
     ax.plot([bid - 0.80, ask + 0.80], [0.30, 0.30], color=fs.GRID, lw=0.9)
@@ -360,18 +360,15 @@ def chart_spread(snap, m):
     ax.text(mid, 0.66, f"spread {spread:.2f} USD", ha="center", va="bottom",
             fontsize=9, color=fs.AMBER)
 
-    # the day's median spread, as a width centred on the same mid — this row's gap is
-    # 0.41 USD and the median is 0.41 USD, so the two marks sit on top of each other
+    # the day's median spread, as a width centred on the same mid — a reference to read
+    # this row's gap against, so the row is chosen off the median (0.50 against 0.41)
     median = m.spread_median_usd
     lo, hi = mid - median / 2.0, mid + median / 2.0
     ax.plot([lo, hi], [0.56, 0.56], color=fs.PURPLE, lw=1.1, ls="--")
     for x in (lo, hi):
         ax.plot([x, x], [0.535, 0.585], color=fs.PURPLE, lw=1.1, ls="--")
-    same = abs(spread - median) < 0.005
-    ax.text(ask + 0.06, 0.56,
-            f"day median(spread) {median:.2f} USD\n"
-            + ("— the same as this row's" if same else f"— this row's is {spread:.2f}"),
-            ha="left", va="center", fontsize=8, color=fs.PURPLE)
+    ax.text(ask + 0.06, 0.56, f"day median(spread) {median:.2f} USD", ha="left",
+            va="center", fontsize=8, color=fs.PURPLE)
     ax.text(mid, 0.86, f"mid {mid:,.3f}", ha="center", va="bottom", fontsize=8.5,
             color=fs.TEXT)
     ax.text(bid, 0.16, f"best bid\n{bid:,.2f}", ha="center", va="top", fontsize=8.5,
@@ -379,9 +376,11 @@ def chart_spread(snap, m):
     ax.text(ask, 0.16, f"best ask\n{ask:,.2f}", ha="center", va="top", fontsize=8.5,
             color=fs.RED)
 
+    at = dt.datetime.fromtimestamp(snap.ts_ns / 1e9, dt.UTC)
     ax.set_xlabel("price (USD)")
     ax.set_title(
-        f"One moment in the book — row {SPREAD_ROW:,}, 2022-10-01 12:00:01.948 UTC\n"
+        f"One moment in the book — row {SPREAD_ROW:,}, "
+        f"{at:%Y-%m-%d %H:%M:%S}.{at.microsecond // 1000:03d} UTC\n"
         f"the spread is the gap between the best bid and the best ask; the mid is "
         f"halfway between them", fontsize=10)
 
