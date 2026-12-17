@@ -74,27 +74,6 @@ If you meet *effective spread* in the literature, that is **2 × |price − mid|
 and a market order is not. Worth saying which convention you mean; on this page "what
 the trade pays" is always the one-sided distance over the mid.
 
-## Python — `src/datastudy/measures.py`
-
-```python
-def depth_at_row(snapshot: BookSnapshot, row: int = 0,
-                 targets: tuple[float, ...] = TARGETS_BTC) -> DepthAtRow:
-    """How far from the mid you must go to fill each target, walking the book.
-
-    This is the **step** definition: the distance to the first price level at which
-    the cumulative resting size reaches the target. Linear interpolation between
-    levels gives a different — and wrong — answer for a book you walk, not average.
-    """
-    curve = depth_curve(snapshot, row)
-
-    def distances(side: DepthCurveSide) -> tuple[float, ...]:
-        return tuple(float(side.dist_usd[int(np.searchsorted(side.cum_btc, target))])
-                     for target in targets)
-
-    return DepthAtRow(row=row, mid_usd=curve.mid_usd, targets_btc=tuple(targets),
-                      bid_usd=distances(curve.bid), ask_usd=distances(curve.ask))
-```
-
 ## SQL — `src/datastudy/sql_measures.py`
 
 The 20 levels are 40 columns, so the SQL unpivots them back into rows, cumulative-
@@ -126,6 +105,27 @@ The `COLUMNS('(bid|ask)_[0-9]+_size$')` pattern is a **regex**, not a LIKE: `*_s
 is compiled as a regex and fails on the `*`. And note `min(CASE WHEN cum >= target
 …)` over an already-cumulative column — that is the walk, not an interpolation.
 
+## Python — `src/datastudy/measures.py`
+
+```python
+def depth_at_row(snapshot: BookSnapshot, row: int = 0,
+                 targets: tuple[float, ...] = TARGETS_BTC) -> DepthAtRow:
+    """How far from the mid you must go to fill each target, walking the book.
+
+    This is the **step** definition: the distance to the first price level at which
+    the cumulative resting size reaches the target. Linear interpolation between
+    levels gives a different — and wrong — answer for a book you walk, not average.
+    """
+    curve = depth_curve(snapshot, row)
+
+    def distances(side: DepthCurveSide) -> tuple[float, ...]:
+        return tuple(float(side.dist_usd[int(np.searchsorted(side.cum_btc, target))])
+                     for target in targets)
+
+    return DepthAtRow(row=row, mid_usd=curve.mid_usd, targets_btc=tuple(targets),
+                      bid_usd=distances(curve.bid), ask_usd=distances(curve.ask))
+```
+
 ## The answer on the real day (row 431,744, 12:00:00.048 UTC)
 
 Row 431,744, [as the file has it](../rows.md):
@@ -154,7 +154,7 @@ Fixture row 0: mid 100.20; bid prices `[100.00, 99.90, 99.80]` with cumulative s
 - bids: 0.5 → level 0 → **0.20**; 1.0 → level 0 → **0.20**; 2.0 → level 1 → **0.30**
 - asks: 0.5 → level 0 → **0.20**; 1.0 → level 1 → **0.30**; 2.0 → level 2 → **0.40**
 
-`test_depth_python_is_right`, `test_depth_sql_is_right`, and the two agreement tests.
+`test_depth_sql_is_right`, `test_depth_python_is_right`, and the two agreement tests.
 The sweep above is pinned level by level in
 `test_the_sweep_the_page_walks_through` (integration): the three rungs, the 0.00057 BTC
 one, the exact 2.00000 total, and the bid side's 0.00161 BTC shortfall at 0.94 USD.

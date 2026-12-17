@@ -3,6 +3,13 @@
 **The question.** Every snapshot has a best bid and a best ask. What is the
 distribution of the spread and the mid over the day?
 
+> **What a spread is.** The gap between the price you can sell at and the price you
+> can buy at — *"the difference between the prices quoted … for an immediate sale
+> (ask) and an immediate purchase (bid)"*, in
+> [Wikipedia's *Bid–ask spread*](https://en.wikipedia.org/wiki/Bid%E2%80%93ask_spread)
+> (retrieved 2026-12-17). On this day: a median **0.41 USD** on a **0.01 USD** tick —
+> 0.21 bps of a 19,325.8 mid.
+
 ## One row, by hand
 
 Row 431,763 — [raw data](../rows.md).
@@ -43,6 +50,22 @@ The ask side of the same row, measured from the mid:
 These two numbers are one definition among several — a size-weighted mid, for one —
 which is [an open issue](../open-issues.md).
 
+## SQL — `src/datastudy/sql_measures.py`
+
+```sql
+SELECT count(*)                                                   AS snapshots,
+       median(spread)                                             AS spread_median,
+       avg(spread)                                                AS spread_mean,
+       quantile_cont(spread, 0.90)                                AS spread_p90,
+       quantile_cont(spread, 0.99)                                AS spread_p99,
+       max(spread)                                                AS spread_max,
+       100.0 * count(*) FILTER (spread <= 0.5) / count(*)         AS pct_le_half,
+       avg(mid)                                                   AS mid_mean
+FROM (SELECT (bid_0_price + ask_0_price) / 2 AS mid,
+             ask_0_price - bid_0_price       AS spread
+      FROM book)
+```
+
 ## Python — `src/datastudy/measures.py`
 
 ```python
@@ -59,22 +82,6 @@ def spread_and_mid(book: BookSeries) -> SpreadAndMid:
         pct_le_half_usd=float(100 * (spread <= 0.5).mean()),
         mid_mean_usd=float(mid.mean()),
     )
-```
-
-## SQL — `src/datastudy/sql_measures.py`
-
-```sql
-SELECT count(*)                                                   AS snapshots,
-       median(spread)                                             AS spread_median,
-       avg(spread)                                                AS spread_mean,
-       quantile_cont(spread, 0.90)                                AS spread_p90,
-       quantile_cont(spread, 0.99)                                AS spread_p99,
-       max(spread)                                                AS spread_max,
-       100.0 * count(*) FILTER (spread <= 0.5) / count(*)         AS pct_le_half,
-       avg(mid)                                                   AS mid_mean
-FROM (SELECT (bid_0_price + ask_0_price) / 2 AS mid,
-             ask_0_price - bid_0_price       AS spread
-      FROM book)
 ```
 
 `quantile_cont` and `np.percentile` both interpolate linearly at position

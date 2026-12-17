@@ -14,6 +14,24 @@
    answer, and it is the kind that survives review. `AT TIME ZONE 'UTC'` is not
    optional.
 
+## SQL — `src/datastudy/sql_measures.py`
+
+```sql
+WITH t AS (
+  SELECT date_trunc('minute', to_timestamp(timestamp / 1e9) AT TIME ZONE 'UTC') AS minute,
+         amount
+  FROM trades
+  WHERE timestamp >= 1664582400000000000 AND timestamp < 1664668800000000000),
+     m AS (SELECT minute, sum(amount) AS vol, count(*) AS n FROM t GROUP BY minute)
+SELECT count(*)                                     AS n_minutes,
+       median(vol)                                  AS vol_median,
+       avg(vol)                                     AS vol_mean,
+       max(vol)                                     AS vol_max,
+       strftime(arg_max(minute, vol), '%H:%M')      AS busiest_minute,
+       min(n)                                       AS fewest_prints
+FROM m
+```
+
 ## Python — `src/datastudy/measures.py`
 
 ```python
@@ -33,24 +51,6 @@ def minute_volume(bins: MinuteBins) -> MinuteVolume:
     )
 ```
 
-## SQL — `src/datastudy/sql_measures.py`
-
-```sql
-WITH t AS (
-  SELECT date_trunc('minute', to_timestamp(timestamp / 1e9) AT TIME ZONE 'UTC') AS minute,
-         amount
-  FROM trades
-  WHERE timestamp >= 1664582400000000000 AND timestamp < 1664668800000000000),
-     m AS (SELECT minute, sum(amount) AS vol, count(*) AS n FROM t GROUP BY minute)
-SELECT count(*)                                     AS n_minutes,
-       median(vol)                                  AS vol_median,
-       avg(vol)                                     AS vol_mean,
-       max(vol)                                     AS vol_max,
-       strftime(arg_max(minute, vol), '%H:%M')      AS busiest_minute,
-       min(n)                                       AS fewest_prints
-FROM m
-```
-
 ## The answer on the real day
 
 | | |
@@ -67,6 +67,6 @@ Fixture: five prints inside the day — 0.1, 0.2, 0.3 BTC in the first minute an
 that must be excluded. So: **2 minutes**, volumes `[0.6, 1.0]` → median **0.80**,
 mean **0.80**, max **1.00**, busiest **00:01**, fewest prints **2**.
 
-- `test_minute_volume_python_is_right`, `test_minute_volume_sql_is_right`
+- `test_minute_volume_sql_is_right`, `test_minute_volume_python_is_right`
 - `test_pre_day_rows_are_excluded` — if the 9 BTC row leaked in, the max would be
   10.0 and there would be three minutes

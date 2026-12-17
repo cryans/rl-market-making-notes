@@ -1,7 +1,7 @@
-# The four measures, in Python and in SQL
+# The four measures, in SQL and in Python
 
-Each page below takes one measure, gives it **twice** — once in numpy
-(`src/datastudy/measures.py`) and once in SQL (`src/datastudy/sql_measures.py`) — and points at the
+Each page below takes one measure, gives it **twice** — once in SQL
+(`src/datastudy/sql_measures.py`) and once in numpy (`src/datastudy/measures.py`) — and points at the
 test that checks them against each other *and* against an answer worked out by hand
 on [the worked example](fixture.md): five book snapshots and six trades, committed as
 CSV so they can be checked in a spreadsheet.
@@ -25,7 +25,7 @@ answer in the file at all, because the top 20 levels hold less than the target.
   `trade_cadence`) produce what the charts draw; **measures** (`spread_and_mid`,
   `mid_moves`, `depth_at_row`, `minute_volume`) reduce a series to the numbers these
   pages publish.
-- **`sql_measures.py` — the second implementation**, returning the *same result
+- **`sql_measures.py` — the same four in SQL**, returning the *same result
   objects*, so the two are compared object to object rather than dict to dict.
 
 **Every chart draws from the series layer, and every number in the text comes from
@@ -72,12 +72,12 @@ uv run pytest -v                         # 31 passed
 
 The fixture is [on its own page](fixture.md), with the arithmetic shown.
 
-| # | measure | Python | SQL | fixture (by hand) | real day | test |
+| # | measure | SQL | Python | fixture (by hand) | real day | test |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 1 | [spread and mid](spread.md) | `measures.spread_and_mid` | `SPREAD_SQL` | 5 rows → median **0.40** | 863,465 rows → median **0.41** | `test_spread_and_mid_*_is_right` |
-| 2 | [how far the mid moves](mid-moves.md) | `measures.mid_moves` | `MID_MOVES_SQL` | 4 windows → median **0.45** | 79.2 % of 10 s windows |
-| 3 | [the depth curve](depth.md) | `measures.depth_at_row` | `DEPTH_SQL` | row 0 → **0.20/0.20/0.30** | row 431,744 → **0.44/0.60/0.72** | `test_depth_*_is_right` |
-| 4 | [per-minute volume](minute-volume.md) | `measures.minute_volume` | `MINUTE_VOLUME_SQL` | 2 min → median **0.80** | 1,440 min → median **96.5** | `test_minute_volume_*_is_right` |
+| 1 | [spread and mid](spread.md) | `SPREAD_SQL` | `measures.spread_and_mid` | 5 rows → median **0.40** | 863,465 rows → median **0.41** | `test_spread_and_mid_*_is_right` |
+| 2 | [how far the mid moves](mid-moves.md) | `MID_MOVES_SQL` | `measures.mid_moves` | 4 windows → median **0.45** | 79.2 % of 10 s windows |
+| 3 | [the depth curve](depth.md) | `DEPTH_SQL` | `measures.depth_at_row` | row 0 → **0.20/0.20/0.30** | row 431,744 → **0.44/0.60/0.72** | `test_depth_*_is_right` |
+| 4 | [per-minute volume](minute-volume.md) | `MINUTE_VOLUME_SQL` | `measures.minute_volume` | 2 min → median **0.80** | 1,440 min → median **96.5** | `test_minute_volume_*_is_right` |
 
 All four are also compared directly, and the separation is enforced:
 

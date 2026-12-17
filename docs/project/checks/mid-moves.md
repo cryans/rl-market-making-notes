@@ -18,6 +18,24 @@ That is an **asof** join: `ASOF JOIN m b ON b.ts >= a.ts + horizon`. Both
 implementations drop the snapshots near the end of the file that have no later
 snapshot to compare against, and they drop the same ones.
 
+## SQL — `src/datastudy/sql_measures.py`
+
+```sql
+WITH m AS (SELECT timestamp AS ts, (bid_0_price + ask_0_price) / 2 AS mid
+           FROM book ORDER BY ts)
+SELECT count(*)                                                          AS windows,
+       median(abs(b.mid - a.mid))                                        AS median,
+       quantile_cont(abs(b.mid - a.mid), 0.90)                           AS p90,
+       quantile_cont(abs(b.mid - a.mid), 0.99)                           AS p99,
+       max(abs(b.mid - a.mid))                                           AS worst,
+       100.0 * count(*) FILTER (abs(b.mid - a.mid) >= 0.41) / count(*)  AS pct_ge_ref
+FROM m a
+ASOF JOIN m b ON b.ts >= a.ts + CAST(10 AS BIGINT) * 1000000000
+```
+
+The `CAST(... AS BIGINT)` is not decoration: `10 * 1000000000` overflows int32 in
+DuckDB and the query fails.
+
 ## Python — `src/datastudy/measures.py`
 
 ```python
@@ -48,24 +66,6 @@ def mid_moves(book: BookSeries, seconds: int, threshold_usd: float = SPREAD_REF_
 `searchsorted(side="left")` is the asof: the first index whose timestamp is ≥ the
 target.
 
-## SQL — `src/datastudy/sql_measures.py`
-
-```sql
-WITH m AS (SELECT timestamp AS ts, (bid_0_price + ask_0_price) / 2 AS mid
-           FROM book ORDER BY ts)
-SELECT count(*)                                                          AS windows,
-       median(abs(b.mid - a.mid))                                        AS median,
-       quantile_cont(abs(b.mid - a.mid), 0.90)                           AS p90,
-       quantile_cont(abs(b.mid - a.mid), 0.99)                           AS p99,
-       max(abs(b.mid - a.mid))                                           AS worst,
-       100.0 * count(*) FILTER (abs(b.mid - a.mid) >= 0.41) / count(*)  AS pct_ge_ref
-FROM m a
-ASOF JOIN m b ON b.ts >= a.ts + CAST(10 AS BIGINT) * 1000000000
-```
-
-The `CAST(... AS BIGINT)` is not decoration: `10 * 1000000000` overflows int32 in
-DuckDB and the query fails.
-
 ## The answer on the real day
 
 | horizon | median | p90 | p99 | worst | windows moving ≥ 0.41 USD |
@@ -80,12 +80,12 @@ Fixture mids are `[100.20, 100.70, 100.40, 101.50, 101.90]`, one second apart, s
 over a 1 s horizon the four moves are `[0.50, 0.30, 1.10, 0.40]`: median **0.45**,
 p90 **0.92**, p99 **1.082**, worst **1.10**, and **2 of 4** above 0.41 (50.0 %).
 
-- `test_mid_moves_python_is_right`, `test_mid_moves_sql_is_right` — both against
+- `test_mid_moves_sql_is_right`, `test_mid_moves_python_is_right` — both against
   those hand-computed numbers
 - `test_python_and_sql_agree_on_the_real_sample[1|10|60]` — the two implementations
   against each other at all three horizons
 
 The asof is also spelled out in four spreadsheet cells in
 [the worked example](fixture.md) — `MATCH` for the last snapshot at or before the
-target, plus one step, which is the same thing `searchsorted(side="left")` and the
-`ASOF JOIN` do.
+target, plus one step, which is the same thing the `ASOF JOIN` and
+`searchsorted(side="left")` do.

@@ -226,7 +226,7 @@ something:
   each over the two parquet files; the scripts print the numbers they plot
   (`tools/make_dataset_figures.py`, `make_book_figures.py`,
   `make_trades_figures.py`, `make_ladder_figures.py`);
-- the four measures are implemented twice — numpy and DuckDB — and the two are
+- the four measures are implemented twice — DuckDB and numpy — and the two are
   asserted against each other and against a hand-computed fixture of five snapshots
   and six trades, committed as CSV
   ([the worked example](project/checks/fixture.md), `uv run pytest`,

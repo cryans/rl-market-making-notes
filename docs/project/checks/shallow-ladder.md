@@ -105,12 +105,12 @@ Both, and only one of them is visible here.
 
 Nothing checks for it, and the two implementations do not fail the same way:
 
-- **numpy** — `depth_at_row` does `np.searchsorted(cum, target)` on the ladder. A
-  target above the last cumulative value returns 20, one past the end, and
-  `dist_usd[20]` raises `IndexError`. Row 22 is the first row that does.
 - **SQL** — `min(CASE WHEN cum >= target THEN … END)` returns `NULL` when no level
   reaches the target, and `float(None)` in `sql_measures.depth_at_row` raises
   `TypeError`.
+- **numpy** — `depth_at_row` does `np.searchsorted(cum, target)` on the ladder. A
+  target above the last cumulative value returns 20, one past the end, and
+  `dist_usd[20]` raises `IndexError`. Row 22 is the first row that does.
 - **The tests do not reach it.** The fixture's thinnest row holds exactly 2.0 BTC, so
   the 2 BTC walk lands on the last rung instead of past it, and the published row
   holds 4.57 BTC. Every depth test passes on a row where the question is answerable.
@@ -120,30 +120,8 @@ The docstring of `depth_at_row` now says this out loud; the code is unchanged, a
 
 ## How to check it
 
-The numbers above come from one reduction and one series:
-
-```python
-from datastudy import load, measures
-
-lad = load.ladder_series(BOOK)          # every level, both sides, per snapshot
-cov = measures.ladder_coverage(lad)     # LadderCoverage
-
-cov.levels_visible      # 20
-cov.rows_short          # (2951, 18457, 79510)
-cov.pct_short           # (0.34, 2.14, 9.21)
-cov.thin_side_median_btc    # (0.40, 0.74, 1.47)
-cov.thin_side_median_all_btc  # 3.77
-cov.window_median_usd   # 1.65
-```
-
-`sql_measures.ladder_coverage(con)` returns **the same `LadderCoverage`** from DuckDB
-and answers **one row per target**, which is the shape the Python returns as three
-tuples aligned with `targets_btc`. Both are the same three numbers per target — how
-many snapshots are short, their share of the day, what the thin side holds — and the
-two are compared unrounded, as the four measures are. The Python is a plain loop:
-`min(bid_total_btc, ask_total_btc)` per snapshot, then count, share and median for each
-target. Nothing is vectorised and nothing needs to be: 863,465 snapshots is a fifth of
-a second.
+The numbers above come from one reduction of the per-snapshot totals, written twice.
+In SQL:
 
 ```sql
 WITH u AS (UNPIVOT (SELECT row_number() OVER ()            AS rn,
@@ -180,6 +158,33 @@ LEFT JOIN s ON s.thin_total < g.target
 GROUP BY g.target, n.snapshots, n.med_all, n.med_window
 ORDER BY g.target
 ```
+
+`sql_measures.ladder_coverage(con)` returns **the same `LadderCoverage`** from DuckDB
+and answers **one row per target**, which is the shape the Python returns as three
+tuples aligned with `targets_btc`. Both are the same three numbers per target — how
+many snapshots are short, their share of the day, what the thin side holds — and the
+two are compared unrounded, as the four measures are.
+
+And in Python:
+
+```python
+from datastudy import load, measures
+
+lad = load.ladder_series(BOOK)          # every level, both sides, per snapshot
+cov = measures.ladder_coverage(lad)     # LadderCoverage
+
+cov.levels_visible      # 20
+cov.rows_short          # (2951, 18457, 79510)
+cov.pct_short           # (0.34, 2.14, 9.21)
+cov.thin_side_median_btc    # (0.40, 0.74, 1.47)
+cov.thin_side_median_all_btc  # 3.77
+cov.window_median_usd   # 1.65
+```
+
+The Python is a plain loop:
+`min(bid_total_btc, ask_total_btc)` per snapshot, then count, share and median for each
+target. Nothing is vectorised and nothing needs to be: 863,465 snapshots is a fifth of
+a second.
 
 Three ways to see it for yourself:
 

@@ -47,7 +47,7 @@ The calculation is a package so the tests and the scripts import it as one
   regulators alleged, and what Binance and its founder admitted
 - **[The venue's rules](docs/project/market-rules.md)** — the tick, the step, the
   notional floor from Binance's own API, and the fee it does not publish
-- **[The four measures, checked](docs/project/checks/index.md)** — each measure in Python and in SQL, with the test that says they agree
+- **[The four measures, checked](docs/project/checks/index.md)** — each measure in SQL and in Python, with the test that says they agree
 - **[The worked example](docs/project/checks/fixture.md)** — five rows in a CSV you can check in Excel
 - **[The shallow ladder](docs/project/checks/shallow-ladder.md)** — the 9.2 % of snapshots where the top 20 levels cannot fill 2 BTC
 
