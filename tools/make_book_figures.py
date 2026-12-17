@@ -365,15 +365,15 @@ def chart_spread(snap, m):
     ax.plot([d(ask)] * 2, [0.22, 0.50], color=fs.RED, lw=2.4)
     ax.plot([0.0, 0.0], [0.34, 0.82], color=fs.GREY, ls=":", lw=1.2)
 
-    # this row's gap, and the day's spread as four widths centred on the same mid —
-    # median and mean of the 863,465 snapshots, and the two quantiles the measure carries.
-    # The legend carries the numbers, so no span needs a label crowded against it.
+    # this row's gap, and the day's spread as widths centred on the same mid — the median
+    # and mean of the 863,465 snapshots, then the far quantile. The legend carries the
+    # numbers, so no span needs a label crowded against it.
     ax.annotate("", xy=(d(ask), 0.78), xytext=(d(bid), 0.78),
                 arrowprops=dict(arrowstyle="<->", color=fs.AMBER, lw=1.4))
     handles = [Line2D([], [], color=fs.AMBER, lw=1.4,
                       label=f"this row's spread {spread:.2f} USD")]
     widths = (("median", m.spread_median_usd), ("mean", m.spread_mean_usd),
-              ("p90", m.spread_p90_usd), ("p99", m.spread_p99_usd))
+              ("p99", m.spread_p99_usd))
     for i, (name, width) in enumerate(widths):
         y = 0.50 + i * 0.065
         lo, hi = -width / 2.0, width / 2.0
