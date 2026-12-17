@@ -95,7 +95,7 @@ the day: [Draw the depth curve yourself](#draw-the-depth-curve-yourself).
 
 Row 431,744 is a deep one; the 20-level window is not always enough to answer a 2 BTC
 question, and on **9.2 % of the day** the ladder ends before the target does —
-[the shallow ladder](checks/shallow-ladder.md).
+counted by `measures.ladder_coverage`.
 
 ## One row, field by field
 

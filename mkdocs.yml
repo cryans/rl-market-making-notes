@@ -40,7 +40,6 @@ nav:
       - 2. The spread and the mid: project/checks/spread.md
       - 3. How far the mid moves: project/checks/mid-moves.md
       - 4. Per-minute volume: project/checks/minute-volume.md
-      - 5. The shallow ladder: project/checks/shallow-ladder.md
   - Open issues:
       - Open issues: project/open-issues.md
 

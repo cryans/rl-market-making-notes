@@ -29,7 +29,7 @@ tools/                  the scripts: fetch_data, fetch_market_rules, archive_sou
 sources/                the manifest and the copies that licensing allows to be
                         published; the copyrighted one stays git-ignored
 tests/                  the checks — 31 of them
-docs/                   the notes: 16 pages, 8 charts, the fixture CSVs
+docs/                   the notes: 15 pages, 6 charts, the fixture CSVs
 .github/workflows/      type-check, test, and a strict docs build
 ```
 
@@ -49,7 +49,6 @@ The calculation is a package so the tests and the scripts import it as one
   notional floor from Binance's own API, and the fee it does not publish
 - **[The four measures, checked](docs/project/checks/index.md)** — each measure in SQL and in Python, with the test that says they agree
 - **[The worked example](docs/project/checks/fixture.md)** — five rows in a CSV you can check in Excel
-- **[The shallow ladder](docs/project/checks/shallow-ladder.md)** — the 9.2 % of snapshots where the top 20 levels cannot fill 2 BTC
 
 ## The data, in four lines
 

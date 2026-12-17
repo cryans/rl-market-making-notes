@@ -228,8 +228,8 @@ levels hold **less than 2 BTC on one side in 79,510 of the 863,465 snapshots**, 
 those rows the walk has no answer, and neither implementation has one either (numpy
 raises `IndexError`, the SQL returns `NULL`). The published row, 431,744, is deep
 enough on both sides, which is why the page can quote 0.44/0.60/0.72 and 0.98/0.99/1.10
-for it. This is the largest thing the fixture does not exercise — counted, with the
-rows worked through, here: **[the shallow ladder](shallow-ladder.md)**.
+for it. This is the largest thing the fixture does not exercise — the rows are counted
+by `measures.ladder_coverage`, from the real sample only.
 
 ### 4. Per-minute volume
 

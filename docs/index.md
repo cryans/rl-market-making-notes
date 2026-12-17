@@ -183,8 +183,8 @@ from the head of the file is an outlier, and it looks completely plausible.
 the top 20 levels per side: a median **1.65 USD** from the mid (0.85 bps), holding a
 median **3.77 BTC** on the thinner side. On **9.2 % of the day** that is less than
 2 BTC, so the walk measure 1 makes has no answer there — the target is outside the
-window, not beyond the market. Counted, with the rows:
-[the shallow ladder](project/checks/shallow-ladder.md).
+window, not beyond the market. Counted by `measures.ladder_coverage`, and asserted in
+the suite.
 
 **Nine rows are stamped before the day.** They sit at `2022-09-30 23:59:59.989` —
 the partition is cut on a slightly different clock than `timestamp`. Bin the day to
@@ -251,7 +251,7 @@ walk-forward split; no model of any kind. This is a study of one day of one file
 
 ## Current state
 
-- **These notes:** 16 pages, 8 charts, built from `docs/` with
+- **These notes:** 15 pages, 6 charts, built from `docs/` with
   `mkdocs build --strict`, and 31 tests passing (`uv run pytest`; 19 passed and 12
   skipped before the sample is fetched).
 - Two days of work, one dataset, no model.

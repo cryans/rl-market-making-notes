@@ -6,10 +6,6 @@ test that checks them against each other *and* against an answer worked out by h
 on [the worked example](fixture.md): five book snapshots and six trades, committed as
 CSV so they can be checked in a spreadsheet.
 
-There is a fifth page, and it is not a measure: **[the shallow
-ladder](shallow-ladder.md)** counts the snapshots where measure 1's question has no
-answer in the file at all, because the top 20 levels hold less than the target.
-
 ## Four layers, and why
 
 - **`schema.py` — the types.** `Level`, `BookSnapshot`, `Trade` for a row;
@@ -102,8 +98,8 @@ test_the_fixture_loader_returns_the_same_row...     PASSED
   `np.percentile` vs `quantile_cont`).
 - **The fixture cannot exercise a shallow ladder.** Its thinnest row holds exactly
   2.0 BTC, so the 2 BTC walk lands on the last rung instead of past it. The rows where
-  the walk has no answer are counted on [the fifth page](shallow-ladder.md), and read
-  from the real sample only.
+  the walk has no answer are counted by `measures.ladder_coverage`, from the real
+  sample only.
 - **Rounding is not tested.** The functions return unrounded floats on purpose; the
   *pages* round. A rounding change would not fail the suite.
 - **The figures are not asserted pixel by pixel.** What is asserted is that they

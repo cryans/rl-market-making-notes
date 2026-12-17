@@ -151,7 +151,7 @@ narrower of the two windows), `len(ladder)`.
 | `SpreadAndMid` | `measures.spread_and_mid` | [the spread and the mid](spread.md) |
 | `MidMoves` | `measures.mid_moves` | [how far the mid moves](mid-moves.md) |
 | `DepthAtRow` | `measures.depth_at_row` | [the depth curve](depth.md) |
-| `LadderCoverage` | `measures.ladder_coverage` | [the shallow ladder](shallow-ladder.md) |
+| `LadderCoverage` | `measures.ladder_coverage` | the rows where the 20 levels run out before the target |
 | `MinuteVolume` | `measures.minute_volume` | [per-minute volume](minute-volume.md) |
 | `DepthCurve` | `measures.depth_curve` | the two curves the depth chart draws |
 | `BookCadence`, `TradeCadence` | `measures.book_cadence`, `measures.trade_cadence` | the 10 Hz grid and the vendor lags |

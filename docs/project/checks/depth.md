@@ -20,7 +20,7 @@ answer. At this instant **1 BTC is 0.99 USD from the mid** on the ask side and
 **0.60** on the bid — the ask ladder is the thinner of the two near the touch, so the
 walk is longer. The 20 levels this file keeps span only **4.31 USD**, 0.02 % of a
 19,312 price, so the curve stops there — and on 9.2 % of the day it stops before the
-target: [the shallow ladder](shallow-ladder.md).
+target.
 
 ## SQL — `src/datastudy/sql_measures.py`
 
@@ -182,5 +182,5 @@ and the `INDEX`/`COUNTIF` that picks the level are in
 
 **The walk assumes the target is reachable**, and on 9.2 % of the day it is not: the
 top 20 levels hold less than 2 BTC on one side, and `depth_at_row` raises
-`IndexError` rather than answering. How often, and why it is the window rather than
-the market: **[the shallow ladder](shallow-ladder.md)**.
+`IndexError` rather than answering. The count is `measures.ladder_coverage` — the
+window runs out, not the market.
