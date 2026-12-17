@@ -4,13 +4,14 @@
 
 *Row 460,405 of [the book table](../dataset-book.md) — one snapshot of the ladder,
 [the raw data](../rows.md). Best bid **19,274.90**, best ask **19,275.45**: the spread is
-the gap between them, **0.55 USD**, and the mid is halfway, **19,275.175**. The faint
-ticks a level behind the touch are levels 1 — the ladder continues outwards from there.
-The dashed span is the day's median spread, `median(spread)` over all 863,465 snapshots:
-**0.41 USD**, narrower than this row's gap. The strip along the bottom is the day: the
-eight numbers `measures.spread_and_mid` returns, which the SQL below computes too. (The
-row worked through further down is a different snapshot — row 431,763, whose 0.41 USD
-spread sits on the median.)*
+the gap between them, **0.55 USD**, and the mid is halfway, **19,275.175**. The x axis is
+**distance from the mid** in USD — the mid sits at 0 and the bid side runs negative, the
+same convention as the depth chart. The faint ticks a level behind the touch are levels
+1 — the ladder continues outwards from there. The dashed span is the day's median spread,
+`median(spread)` over all 863,465 snapshots: **0.41 USD**, narrower than this row's gap.
+The strip along the bottom is the day: the eight numbers `measures.spread_and_mid`
+returns, which the SQL below computes too. (The row worked through further down is a
+different snapshot — row 431,763, whose 0.41 USD spread sits on the median.)*
 
 **The question.** Every snapshot has a best bid and a best ask. What is the
 distribution of the spread and the mid over the day?

@@ -328,6 +328,9 @@ def chart_spread(snap, m):
     day's median so the two spans below read as two widths — so every number drawn is
     that row's own; `m` is the day's `measures.spread_and_mid`. Level 1 either side is
     drawn faint: the gap is between two prices of a ladder, not two prices on their own.
+
+    The x axis is **distance from the mid**, as on the depth chart: the mid is 0 and the
+    bid side runs negative. Absolute prices are carried by the four labels instead.
     """
     import datetime as dt
     import matplotlib
@@ -336,8 +339,15 @@ def chart_spread(snap, m):
     fs.apply(plt)
     bid, ask = snap.best_bid.price_usd, snap.best_ask.price_usd
     mid, spread = snap.mid_usd, snap.spread_usd
+
+    def d(price: float) -> float:
+        """Distance from the mid, in USD — the axis, as on the depth chart."""
+        return price - mid
+
     fig, ax = plt.subplots(figsize=(8.6, 4.5), dpi=150)
-    ax.set_xlim(bid - 0.80, ask + 0.80)
+    ax.set_xlim(-1.0, 1.0)
+    ax.set_xticks([-1.0, -0.5, 0.0, 0.5, 1.0])
+    ax.set_xticklabels(["-1", "-0.5", "0", "0.5", "1"])
     ax.set_ylim(0.0, 1.0)
     ax.set_yticks([])
     for side in ("left", "right", "top"):
@@ -346,38 +356,37 @@ def chart_spread(snap, m):
     # the ladder behind the touch, faint: level 1 a side, unlabelled (the caption says
     # what they are — two prices 0.2 USD apart are too close to carry text under them)
     for lv in (snap.bids[1], snap.asks[1]):
-        ax.plot([lv.price_usd, lv.price_usd], [0.26, 0.38], color=fs.GREY, lw=1.0,
-                alpha=0.55)
+        ax.plot([d(lv.price_usd)] * 2, [0.26, 0.38], color=fs.GREY, lw=1.0, alpha=0.55)
 
-    # the price line, the touch, the mid
-    ax.plot([bid - 0.80, ask + 0.80], [0.30, 0.30], color=fs.GRID, lw=0.9)
-    ax.plot([bid, bid], [0.22, 0.50], color=fs.GREEN, lw=2.4)
-    ax.plot([ask, ask], [0.22, 0.50], color=fs.RED, lw=2.4)
-    ax.plot([mid, mid], [0.34, 0.82], color=fs.GREY, ls=":", lw=1.2)
+    # the distance line, the touch, the mid at zero
+    ax.plot([-1.0, 1.0], [0.30, 0.30], color=fs.GRID, lw=0.9)
+    ax.plot([d(bid)] * 2, [0.22, 0.50], color=fs.GREEN, lw=2.4)
+    ax.plot([d(ask)] * 2, [0.22, 0.50], color=fs.RED, lw=2.4)
+    ax.plot([0.0, 0.0], [0.34, 0.82], color=fs.GREY, ls=":", lw=1.2)
 
-    ax.annotate("", xy=(ask, 0.62), xytext=(bid, 0.62),
+    ax.annotate("", xy=(d(ask), 0.62), xytext=(d(bid), 0.62),
                 arrowprops=dict(arrowstyle="<->", color=fs.AMBER, lw=1.4))
-    ax.text(mid, 0.66, f"spread {spread:.2f} USD", ha="center", va="bottom",
+    ax.text(0.0, 0.66, f"spread {spread:.2f} USD", ha="center", va="bottom",
             fontsize=9, color=fs.AMBER)
 
     # the day's median spread, as a width centred on the same mid — a reference to read
-    # this row's gap against, so the row is chosen off the median (0.50 against 0.41)
+    # this row's gap against, so the row is chosen off the median (0.55 against 0.41)
     median = m.spread_median_usd
-    lo, hi = mid - median / 2.0, mid + median / 2.0
+    lo, hi = -median / 2.0, median / 2.0
     ax.plot([lo, hi], [0.56, 0.56], color=fs.PURPLE, lw=1.1, ls="--")
     for x in (lo, hi):
         ax.plot([x, x], [0.535, 0.585], color=fs.PURPLE, lw=1.1, ls="--")
-    ax.text(ask + 0.06, 0.56, f"day median(spread) {median:.2f} USD", ha="left",
+    ax.text(d(ask) + 0.06, 0.56, f"day median(spread) {median:.2f} USD", ha="left",
             va="center", fontsize=8, color=fs.PURPLE)
-    ax.text(mid, 0.86, f"mid {mid:,.3f}", ha="center", va="bottom", fontsize=8.5,
+    ax.text(0.0, 0.86, f"mid {mid:,.3f}", ha="center", va="bottom", fontsize=8.5,
             color=fs.TEXT)
-    ax.text(bid, 0.16, f"best bid\n{bid:,.2f}", ha="center", va="top", fontsize=8.5,
+    ax.text(d(bid), 0.16, f"best bid\n{bid:,.2f}", ha="center", va="top", fontsize=8.5,
             color=fs.GREEN)
-    ax.text(ask, 0.16, f"best ask\n{ask:,.2f}", ha="center", va="top", fontsize=8.5,
+    ax.text(d(ask), 0.16, f"best ask\n{ask:,.2f}", ha="center", va="top", fontsize=8.5,
             color=fs.RED)
 
     at = dt.datetime.fromtimestamp(snap.ts_ns / 1e9, dt.UTC)
-    ax.set_xlabel("price (USD)")
+    ax.set_xlabel(f"distance from the mid, USD — the mid is {mid:,.3f}")
     ax.set_title(
         f"One moment in the book — row {SPREAD_ROW:,}, "
         f"{at:%Y-%m-%d %H:%M:%S}.{at.microsecond // 1000:03d} UTC\n"
