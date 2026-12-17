@@ -57,7 +57,15 @@ module = [
     "datastudy.schema",
     "datastudy.load",
     "datastudy.measures",
-    "datastudy.sql_measures",
+    "datastudy.sql_measures_connect",
+    "datastudy.sql_measures_spread_and_mid",
+    "datastudy.sql_measures_mid_moves",
+    "datastudy.sql_measures_depth_at_row",
+    "datastudy.sql_measures_minute_volume",
+    "datastudy.sql_measures_ladder_coverage",
+    "datastudy.sql_measures_ladder_totals",
+    "datastudy.sql_measures_spread_histogram",
+    "datastudy.sql_measures_mid_histogram",
     "datastudy.fixture",
 ]
 disallow_untyped_defs = true

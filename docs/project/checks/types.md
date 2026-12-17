@@ -17,7 +17,7 @@ and not here, the page is wrong.
 **`tools/load.py` is the only module that reads parquet.** `tools/measures.py` takes
 the types and never sees a path; the figure scripts take the types and never see a
 column. `mypy.ini` type-checks `schema.py`, `load.py`, `measures.py`,
-`sql_measures.py` and `fixture.py` with `disallow_untyped_defs`, and
+`sql_measures_*.py` and `fixture.py` with `disallow_untyped_defs`, and
 `test_results_are_the_declared_types` asserts the four measures return what they
 declare.
 
@@ -35,7 +35,7 @@ depth = measures.depth_at_row(snap, 431744)  # DepthAtRow
 | --- | --- | --- | --- |
 | **row** | `Level`, `BookSnapshot`, `Trade` | `load.snapshot`, `load.trades`, `fixture` | one row at a time; the fixture |
 | **column** | `BookSeries`, `TradeSeries`, `MinuteBins`, `MidMoveSeries`, `LadderSeries` | `load.book_series`, `load.trade_series`, `measures.minute_bins`, `measures.mid_move_series`, `load.ladder_series` | the measures, the charts |
-| **result** | `SpreadAndMid`, `MidMoves`, `DepthAtRow`, `LadderCoverage`, `MinuteVolume`, `Histogram`, `DepthCurve`, `BookCadence`, `TradeCadence` | `measures.*`, `sql_measures.*` | the pages, the tests |
+| **result** | `SpreadAndMid`, `MidMoves`, `DepthAtRow`, `LadderCoverage`, `MinuteVolume`, `Histogram`, `DepthCurve`, `BookCadence`, `TradeCadence` | `measures.*`, `sql_measures_*.py` | the pages, the tests |
 
 Row types exist because one row is what you can look at — and what
 [the worked example](fixture.md) is written in. Column types exist because 863,465
@@ -171,7 +171,7 @@ narrower of the two windows), `len(ladder)`.
 | `DepthCurve` | `measures.depth_curve` | the two curves the depth chart draws |
 | `BookCadence`, `TradeCadence` | `measures.book_cadence`, `measures.trade_cadence` | the 10 Hz grid and the vendor lags |
 
-`sql_measures.py` returns these **same objects**, which is what makes the two
+the `sql_measures_*.py` runners return these **same objects**, which is what makes the two
 implementations comparable: `assert_same` checks the type first, then every field.
 
 ### `SpreadAndMid`
@@ -256,7 +256,7 @@ The shape of one column over the day — the distribution, not a summary of it.
 
 Derived: `len()` (the number of bins), `binned` (how many values fell inside them).
 Both implementations return this type: `measures.spread_histogram` / `mid_histogram` and
-`sql_measures.spread_histogram` / `mid_histogram`, compared bin for bin.
+`sql_measures_spread_histogram.py` / `sql_measures_mid_histogram.py`, compared bin for bin.
 
 ### `DepthCurve` and `DepthCurveSide`
 

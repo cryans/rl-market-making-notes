@@ -24,7 +24,7 @@ target.
 
 ✓ `test_depth_sql_is_right` · ✓ `test_depth_python_is_right` — [the check](#the-check)
 
-## SQL — `src/datastudy/sql_measures.py`
+## SQL — `src/datastudy/sql_measures_depth_at_row.sql`
 
 The 20 levels are 40 columns, so the SQL unpivots them back into rows, cumulative-
 sums with a window function, and takes the first level that reaches each target:
@@ -50,6 +50,8 @@ SELECT side,
        min(CASE WHEN cum >= 2.0 THEN abs(price - (SELECT m FROM mid)) END) AS "d2"
 FROM curve GROUP BY side ORDER BY side
 ```
+
+`sql_measures_depth_at_row.py` formats `{row}` and the three targets, runs it, and reads the row per side into `DepthAtRow`.
 
 The `COLUMNS('(bid|ask)_[0-9]+_size$')` pattern is a **regex**, not a LIKE: `*_size`
 is compiled as a regex and fails on the `*`. And note `min(CASE WHEN cum >= target

@@ -6,7 +6,7 @@ Four questions, four kinds of test:
 1. **Right**: a synthetic fixture (`src/datastudy/fixture.py`) whose answers are known by
    hand, so a bug shared by both implementations is caught. Two implementations
    agreeing proves nothing if they are both wrong.
-2. **Agree**: the same measure from `measures.py` (numpy) and `sql_measures.py`
+2. **Agree**: the same measure from `measures.py` (numpy) and the `sql_measures_*.sql` + `sql_measures_*.py` pair
    (DuckDB), compared unrounded as `schema.py` result objects — on the fixture and
    on the real sample.
 3. **Stable**: the headline numbers published on the pages, so a change in either
@@ -33,7 +33,15 @@ import pytest
 from datastudy import fixture as F
 from datastudy import load
 from datastudy import measures as M
-from datastudy import sql_measures as S
+from datastudy.sql_measures_connect import connect as sql_connect
+from datastudy.sql_measures_depth_at_row import depth_at_row as sql_depth_at_row
+from datastudy.sql_measures_ladder_coverage import ladder_coverage as sql_ladder_coverage
+from datastudy.sql_measures_ladder_totals import ladder_totals as sql_ladder_totals
+from datastudy.sql_measures_mid_histogram import mid_histogram as sql_mid_histogram
+from datastudy.sql_measures_mid_moves import mid_moves as sql_mid_moves
+from datastudy.sql_measures_minute_volume import minute_volume as sql_minute_volume
+from datastudy.sql_measures_spread_and_mid import spread_and_mid as sql_spread_and_mid
+from datastudy.sql_measures_spread_histogram import spread_histogram as sql_spread_histogram
 from datastudy.measures import DAY_START_NS  # noqa: F401  (the fixture's day)
 from datastudy.schema import (BookCadence, BookSeries, DepthAtRow, GridStep, Histogram,
                               LadderSeries, MidMoves, MinuteVolume, SpreadAndMid,
@@ -108,7 +116,7 @@ def snapshot(fixture_files):
 
 @pytest.fixture(scope="module")
 def con(fixture_files):
-    return S.connect(*fixture_files)
+    return sql_connect(*fixture_files)
 
 
 @pytest.fixture(scope="module")
@@ -135,7 +143,7 @@ def real_trades():
 def real_con():
     if not have_real:
         pytest.skip("run tools/fetch_data.py first")
-    return S.connect(REAL_BOOK, REAL_TRADES)
+    return sql_connect(REAL_BOOK, REAL_TRADES)
 
 
 @pytest.fixture(scope="module")
@@ -154,7 +162,7 @@ def test_spread_and_mid_python_is_right(book):
 
 
 def test_spread_and_mid_sql_is_right(con):
-    assert_same(S.spread_and_mid(con), F.EXPECTED_SPREAD)
+    assert_same(sql_spread_and_mid(con), F.EXPECTED_SPREAD)
 
 
 def test_mid_moves_python_is_right(book):
@@ -162,7 +170,7 @@ def test_mid_moves_python_is_right(book):
 
 
 def test_mid_moves_sql_is_right(con):
-    assert_same(S.mid_moves(con, 1), F.EXPECTED_MOVES_1S)
+    assert_same(sql_mid_moves(con, 1), F.EXPECTED_MOVES_1S)
 
 
 def test_depth_python_is_right(snapshot):
@@ -170,7 +178,7 @@ def test_depth_python_is_right(snapshot):
 
 
 def test_depth_sql_is_right(con):
-    assert_same(S.depth_at_row(con, 0), F.EXPECTED_DEPTH)
+    assert_same(sql_depth_at_row(con, 0), F.EXPECTED_DEPTH)
 
 
 def test_minute_volume_python_is_right(trades):
@@ -178,7 +186,7 @@ def test_minute_volume_python_is_right(trades):
 
 
 def test_minute_volume_sql_is_right(con):
-    assert_same(S.minute_volume(con), F.EXPECTED_MINUTES)
+    assert_same(sql_minute_volume(con), F.EXPECTED_MINUTES)
 
 
 def test_the_fixture_loader_returns_the_same_row_as_the_literal(fixture_files):
@@ -222,12 +230,12 @@ def test_the_histograms_python_are_right(book):
 
 def test_the_histograms_sql_are_right(con):
     """The same fixture, counted by the two DuckDB queries."""
-    h = S.spread_histogram(con)
+    h = sql_spread_histogram(con)
     assert len(h) == 40
     assert h.counts[4] == 1 and h.counts[8] == 3 and h.counts[16] == 1
     assert h.binned == len(F.BOOK_ROWS) and h.over == 0
 
-    m = S.mid_histogram(con)
+    m = sql_mid_histogram(con)
     assert m.edges_usd.tolist() == [100.0, 101.0, 102.0]
     assert m.counts.tolist() == [3, 2]
     assert m.binned == len(F.BOOK_ROWS) and m.over == 0
@@ -236,33 +244,33 @@ def test_the_histograms_sql_are_right(con):
 # --------------------------------------- 2. do the two implementations agree?
 
 def test_python_and_sql_agree_on_the_fixture(book, trades, snapshot, con):
-    assert_same(M.spread_and_mid(book), S.spread_and_mid(con))
-    assert_same(M.mid_moves(book, 1), S.mid_moves(con, 1))
-    assert_same(M.depth_at_row(snapshot), S.depth_at_row(con, 0))
-    assert_same(M.minute_volume(M.minute_bins(trades)), S.minute_volume(con))
-    assert_same_histogram(M.spread_histogram(book), S.spread_histogram(con))
-    assert_same_histogram(M.mid_histogram(book), S.mid_histogram(con))
+    assert_same(M.spread_and_mid(book), sql_spread_and_mid(con))
+    assert_same(M.mid_moves(book, 1), sql_mid_moves(con, 1))
+    assert_same(M.depth_at_row(snapshot), sql_depth_at_row(con, 0))
+    assert_same(M.minute_volume(M.minute_bins(trades)), sql_minute_volume(con))
+    assert_same_histogram(M.spread_histogram(book), sql_spread_histogram(con))
+    assert_same_histogram(M.mid_histogram(book), sql_mid_histogram(con))
 
 
 @needs_real
 def test_python_and_sql_agree_on_the_real_histograms(real_book, real_con):
     """Integration: both distributions, bin for bin, on the whole day."""
-    assert_same_histogram(M.spread_histogram(real_book), S.spread_histogram(real_con))
-    assert_same_histogram(M.mid_histogram(real_book), S.mid_histogram(real_con))
+    assert_same_histogram(M.spread_histogram(real_book), sql_spread_histogram(real_con))
+    assert_same_histogram(M.mid_histogram(real_book), sql_mid_histogram(real_con))
 
 
 @needs_real
 @pytest.mark.parametrize("seconds", [1, 10, 60])
 def test_python_and_sql_agree_on_the_real_sample(real_book, real_trades, real_con, seconds):
-    assert_same(M.spread_and_mid(real_book), S.spread_and_mid(real_con))
-    assert_same(M.mid_moves(real_book, seconds), S.mid_moves(real_con, seconds))
-    assert_same(M.minute_volume(M.minute_bins(real_trades)), S.minute_volume(real_con))
+    assert_same(M.spread_and_mid(real_book), sql_spread_and_mid(real_con))
+    assert_same(M.mid_moves(real_book, seconds), sql_mid_moves(real_con, seconds))
+    assert_same(M.minute_volume(M.minute_bins(real_trades)), sql_minute_volume(real_con))
 
 
 @needs_real
 def test_python_and_sql_agree_on_the_real_depth_row(real_con):
     snap = load.snapshot(REAL_BOOK, 431744)
-    assert_same(M.depth_at_row(snap, 431744), S.depth_at_row(real_con, 431744))
+    assert_same(M.depth_at_row(snap, 431744), sql_depth_at_row(real_con, 431744))
 
 
 # ------------------------------------- 3. are the published numbers still true?
@@ -421,8 +429,8 @@ def test_ladder_coverage_python_and_sql_agree(real_ladder, real_con):
     then every field. The totals are compared element by element as well, which is
     what pins the two queries to the same rows.
     """
-    assert_same(M.ladder_coverage(real_ladder), S.ladder_coverage(real_con))
-    sql_bid, sql_ask = S.ladder_totals(real_con)
+    assert_same(M.ladder_coverage(real_ladder), sql_ladder_coverage(real_con))
+    sql_bid, sql_ask = sql_ladder_totals(real_con)
     assert len(sql_bid) == len(real_ladder)
     assert np.allclose(sql_bid, real_ladder.bid_total_btc, rtol=1e-12, atol=0)
     assert np.allclose(sql_ask, real_ladder.ask_total_btc, rtol=1e-12, atol=0)

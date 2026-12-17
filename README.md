@@ -22,7 +22,9 @@ src/datastudy/          the calculation
   schema.py               the types — row, column and result, units in the field names
   load.py                 the only module that reads the parquet files
   measures.py             pure functions over those types: the four published measures
-  sql_measures.py         the same four in DuckDB, returning the same result types
+  sql_measures_*.sql      the same measures in SQL, one query per measure — DuckDB
+  sql_measures_*.py         the runner for each: load the .sql, run it, return the type
+  sql_measures_connect.py   the connection and the two helpers they share
   fixture.py              five snapshots and six trades, answers worked out by hand
 tools/                  the scripts: fetch_data, fetch_market_rules, archive_sources,
                         the four figure builders, the palette check, the ladder viewer

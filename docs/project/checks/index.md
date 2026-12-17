@@ -1,7 +1,8 @@
 # The four measures, in SQL and in Python
 
 Each page below takes one measure, gives it **twice** — once in SQL
-(`src/datastudy/sql_measures.py`) and once in numpy (`src/datastudy/measures.py`) — and points at the
+(`src/datastudy/sql_measures_<measure>.sql`, with a `.py` runner beside it) and once in numpy
+(`src/datastudy/measures.py`) — and points at the
 test that checks them against each other *and* against an answer worked out by hand
 on [the worked example](fixture.md): five book snapshots and six trades, committed as
 CSV so they can be checked in a spreadsheet.
@@ -22,8 +23,9 @@ CSV so they can be checked in a spreadsheet.
   `mid_moves`, `depth_at_row`, `minute_volume`) reduce a series to the numbers these
   pages publish; `spread_histogram` and `mid_histogram` build the day's **distribution**,
   which is a reduction too.
-- **`sql_measures.py` — the same four in SQL**, returning the *same result
-  objects*, so the two are compared object to object rather than dict to dict.
+- **`sql_measures_<measure>.sql` + `.py` — the same four in SQL**, the query in the
+  `.sql` file a reader can open on its own and the runner beside it, both returning the
+  *same result objects*, so the two are compared object to object rather than dict to dict.
 
 **Every chart draws from the series layer, and every number in the text comes from
 the measure layer.** The figure scripts do not recompute anything: `make_book_figures.py`
@@ -71,10 +73,10 @@ The fixture is [on its own page](fixture.md), with the arithmetic shown.
 
 | # | measure | SQL | Python | fixture (by hand) | real day | test |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 1 | [spread and mid](spread.md) | `SPREAD_SQL` | `measures.spread_and_mid` | 5 rows → median **0.40** | 863,465 rows → median **0.41** | `test_spread_and_mid_*_is_right` |
-| 2 | [the depth curve](depth.md) | `DEPTH_SQL` | `measures.depth_at_row` | row 0 → **0.20/0.20/0.30** | row 431,744 → **0.44/0.60/0.72** | `test_depth_*_is_right` |
-| 3 | [how far the mid moves](mid-moves.md) | `MID_MOVES_SQL` | `measures.mid_moves` | 4 windows → median **0.45** | 79.3 % of 10 s windows |
-| 4 | [per-minute volume](minute-volume.md) | `MINUTE_VOLUME_SQL` | `measures.minute_volume` | 2 min → median **0.80** | 1,440 min → median **96.5** | `test_minute_volume_*_is_right` |
+| 1 | [spread and mid](spread.md) | `sql_measures_spread_and_mid.sql` | `measures.spread_and_mid` | 5 rows → median **0.40** | 863,465 rows → median **0.41** | `test_spread_and_mid_*_is_right` |
+| 2 | [the depth curve](depth.md) | `sql_measures_depth_at_row.sql` | `measures.depth_at_row` | row 0 → **0.20/0.20/0.30** | row 431,744 → **0.44/0.60/0.72** | `test_depth_*_is_right` |
+| 3 | [how far the mid moves](mid-moves.md) | `sql_measures_mid_moves.sql` | `measures.mid_moves` | 4 windows → median **0.45** | 79.3 % of 10 s windows |
+| 4 | [per-minute volume](minute-volume.md) | `sql_measures_minute_volume.sql` | `measures.minute_volume` | 2 min → median **0.80** | 1,440 min → median **96.5** | `test_minute_volume_*_is_right` |
 
 One page goes a step further: [the spread and the mid](spread.md#the-distribution-over-the-day)
 also builds the day's **distribution** — a histogram of the spread in 0.05 USD bins and
@@ -111,5 +113,5 @@ test_the_fixture_loader_returns_the_same_row...     PASSED
   draw from the measures (`test_figure_scripts_draw_from_the_measures`) and that the
   palette clears its contrast floors (`tools/check_contrast.py`). A chart that plots
   the wrong *slice* of the right series would not be caught.
-- **The SQL is not performance-tested.** `MID_MOVES_SQL` sorts 863k rows twice and
+- **The SQL is not performance-tested.** `sql_measures_mid_moves.sql` sorts 863k rows twice and
   runs an asof join; it takes seconds, and that is all that is claimed.

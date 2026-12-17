@@ -16,7 +16,7 @@
 
 ✓ `test_minute_volume_sql_is_right` · ✓ `test_minute_volume_python_is_right` — [the check](#the-check)
 
-## SQL — `src/datastudy/sql_measures.py`
+## SQL — `src/datastudy/sql_measures_minute_volume.sql`
 
 ```sql
 WITH t AS (
@@ -33,6 +33,8 @@ SELECT count(*)                                     AS n_minutes,
        min(n)                                       AS fewest_prints
 FROM m
 ```
+
+`sql_measures_minute_volume.py` runs it as it stands and hands the row to `MinuteVolume`.
 
 ## Python — `src/datastudy/measures.py`
 

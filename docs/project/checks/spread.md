@@ -35,7 +35,7 @@ The mid, halfway between bid and ask, is the zero every other page measures from
 
 ✓ `test_spread_and_mid_sql_is_right` · ✓ `test_spread_and_mid_python_is_right` — [the check](#the-check)
 
-## SQL — `src/datastudy/sql_measures.py`
+## SQL — `src/datastudy/sql_measures_spread_and_mid.sql`
 
 ```sql
 SELECT count(*)                                                   AS snapshots,
@@ -50,6 +50,8 @@ FROM (SELECT (bid_0_price + ask_0_price) / 2 AS mid,
              ask_0_price - bid_0_price       AS spread
       FROM book)
 ```
+
+`sql_measures_spread_and_mid.py` is the runner: it reads this file, runs it — there are no placeholders to fill — and hands the row to `SpreadAndMid`.
 
 ## Python — `src/datastudy/measures.py`
 
@@ -90,7 +92,7 @@ to 19,483.87, and the 324 bands say where the price spent its time.
 
 ✓ `test_the_histograms_python_are_right` · ✓ `test_the_histograms_sql_are_right` — [the check](#the-check)
 
-### SQL — the two histograms
+### SQL — `src/datastudy/sql_measures_spread_histogram.sql` and `sql_measures_mid_histogram.sql`
 
 The spread is binned in **whole ticks** — `round(spread / 0.01)` first, then integer
 division — because the day's prices sit on the 0.01 grid, and binning `spread / 0.05`
@@ -103,6 +105,8 @@ FROM (SELECT CAST(round((ask_0_price - bid_0_price) / 0.01) AS BIGINT) // 5 AS b
       FROM book)
 GROUP BY 1 ORDER BY 1
 ```
+
+The first query is `sql_measures_spread_histogram.py`'s: it formats `{bin_ticks}` and `{bins}`, runs it, and fills the empty bins with zeros on the way into `Histogram`.
 
 The mid is an average and not a quoted price, so it needs no grid — and the bands the
 `GROUP BY` never returns (an hour with no snapshot in it) read as zero in the wrapper:

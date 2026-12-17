@@ -9,9 +9,9 @@ The four published measures are `spread_and_mid`, `mid_moves`, `depth_at_row` an
 `trade_cadence` produce the series the charts draw and the numbers the pages quote;
 the measures are reductions of them, so a chart and a sentence cannot disagree.
 
-`datastudy/sql_measures.py` computes the same four measures in SQL and returns the
-same result types. `tests/test_measures.py` asserts that the two agree — and that both
-are right, against a fixture worked out by hand.
+Each measure has a `datastudy/sql_measures_<measure>.sql` query and a `.py` runner
+beside it; both return the same result types. `tests/test_measures.py` asserts that the
+two agree — and that both are right, against a fixture worked out by hand.
 
 `spread_histogram` and `mid_histogram` are the distribution rather than a summary: the
 shape of the spread in 0.05 USD bins (binned in whole ticks) and of the mid in 1.00 USD
@@ -228,7 +228,7 @@ def ladder_coverage(ladder: LadderSeries,
 
     Three numbers per target and nothing clever: how many snapshots are short, what
     share of the day that is, and what the thin side holds on those rows.
-    `sql_measures.ladder_coverage` groups by target to produce the same three.
+    `sql_measures_ladder_coverage.py` groups by target to produce the same three.
     """
     thin = ladder.thin_total_btc.tolist()
     snapshots = len(thin)

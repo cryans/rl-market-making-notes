@@ -16,7 +16,7 @@ Three layers, matching the three ways the data is used:
   memory.
 * **result types** — `SpreadAndMid`, `MidMoves`, `DepthAtRow`, `MinuteVolume`,
   `BookCadence`, `TradeCadence`: what a page quotes. Both the numpy implementation
-  (`measures.py`) and the SQL one (`sql_measures.py`) return these, which is what
+  (`measures.py`) and the SQL one (`sql_measures_*.py`) return these, which is what
   makes them comparable.
 """
 from __future__ import annotations

@@ -21,7 +21,7 @@ one-second windows, **79.3 %** of ten-second ones and **92.5 %** of minute-long 
 
 ✓ `test_mid_moves_sql_is_right` · ✓ `test_mid_moves_python_is_right` — [the check](#the-check)
 
-## SQL — `src/datastudy/sql_measures.py`
+## SQL — `src/datastudy/sql_measures_mid_moves.sql`
 
 ```sql
 WITH m AS (SELECT timestamp AS ts, (bid_0_price + ask_0_price) / 2 AS mid
@@ -37,6 +37,8 @@ SELECT count(*)                                                          AS wind
 FROM m a
 ASOF JOIN m b ON b.ts >= a.ts + CAST(10 AS BIGINT) * 1000000000
 ```
+
+`sql_measures_mid_moves.py` formats `{seconds}` and `{ref}`, runs it, and hands the row to `MidMoves` — the threshold it reports is the one the query returned.
 
 The `CAST(... AS BIGINT)` is not decoration: `10 * 1000000000` overflows int32 in
 DuckDB and the query fails.
