@@ -1,10 +1,80 @@
 # 1. The depth curve from 20 levels
 
+![Depth curve: how much BTC is available at each distance from the mid](../../img/book-cumulative-depth.png)
+
+*Distance from the [mid](spread.md) on x, cumulative BTC on y: how much you would
+trade into moving outwards from the touch. Bids are negated, so the two sides straddle
+the mid and the gap at zero is the spread. One snapshot of one row, taken at
+**12:00:00.048 UTC** on 2022-10-01 — row 431,744, [the data](../rows.md); the two
+arrows are where the cumulative size reaches 1 BTC.*
+
 **The question.** Not *what does the book look like* but **based on current asks, what
 do I need to do to fill an order for 1.0 BTC right now.**
 
 **Note.** We assume you will take any price to fill the order immediately — a market
 order, walked down the asks until the size is done.
+
+**Reading the chart.** Find the size you need on the vertical axis, follow it across
+to the curve and drop down to the horizontal one: that distance from the mid is the
+answer. At this instant **1 BTC is 0.99 USD from the mid** on the ask side and
+**0.60** on the bid — the ask ladder is the thinner of the two near the touch, so the
+walk is longer. The 20 levels this file keeps span only **4.31 USD**, 0.02 % of a
+19,312 price, so the curve stops there — and on 9.2 % of the day it stops before the
+target: [the shallow ladder](shallow-ladder.md).
+
+## SQL — `src/datastudy/sql_measures.py`
+
+The 20 levels are 40 columns, so the SQL unpivots them back into rows, cumulative-
+sums with a window function, and takes the first level that reaches each target:
+
+```sql
+WITH r AS (SELECT * FROM book LIMIT 1 OFFSET 431744),
+     mid AS (SELECT (bid_0_price + ask_0_price) / 2 AS m FROM r),
+     sz AS (UNPIVOT r ON COLUMNS('(bid|ask)_[0-9]+_size$')  INTO NAME col VALUE size),
+     px AS (UNPIVOT r ON COLUMNS('(bid|ask)_[0-9]+_price$') INTO NAME col VALUE price),
+     lv AS (SELECT regexp_extract(col, '(bid|ask)_([0-9]+)_size', 1)  AS side,
+                   CAST(regexp_extract(col, '(bid|ask)_([0-9]+)_size', 2)  AS INTEGER) AS lvl,
+                   size FROM sz),
+     lp AS (SELECT regexp_extract(col, '(bid|ask)_([0-9]+)_price', 1) AS side,
+                   CAST(regexp_extract(col, '(bid|ask)_([0-9]+)_price', 2) AS INTEGER) AS lvl,
+                   price FROM px),
+     curve AS (SELECT lv.side, lv.lvl, lp.price,
+                      sum(lv.size) OVER (PARTITION BY lv.side ORDER BY lv.lvl) AS cum
+               FROM lv JOIN lp USING (side, lvl))
+SELECT side,
+       (SELECT m FROM mid) AS mid,
+       min(CASE WHEN cum >= 0.5 THEN abs(price - (SELECT m FROM mid)) END) AS "d0",
+       min(CASE WHEN cum >= 1.0 THEN abs(price - (SELECT m FROM mid)) END) AS "d1",
+       min(CASE WHEN cum >= 2.0 THEN abs(price - (SELECT m FROM mid)) END) AS "d2"
+FROM curve GROUP BY side ORDER BY side
+```
+
+The `COLUMNS('(bid|ask)_[0-9]+_size$')` pattern is a **regex**, not a LIKE: `*_size`
+is compiled as a regex and fails on the `*`. And note `min(CASE WHEN cum >= target
+…)` over an already-cumulative column — that is the walk, not an interpolation.
+
+## Python — `src/datastudy/measures.py`
+
+```python
+def depth_at_row(snapshot: BookSnapshot, row: int = 0,
+                 targets: tuple[float, ...] = TARGETS_BTC) -> DepthAtRow:
+    """How far from the mid you must go to fill each target, walking the book.
+
+    This is the **step** definition: the distance to the first price level at which
+    the cumulative resting size reaches the target. Linear interpolation between
+    levels gives a different — and wrong — answer for a book you walk, not average.
+    """
+    curve = depth_curve(snapshot, row)
+
+    def distances(side: DepthCurveSide) -> tuple[float, ...]:
+        return tuple(float(side.dist_usd[int(np.searchsorted(side.cum_btc, target))])
+                     for target in targets)
+
+    return DepthAtRow(row=row, mid_usd=curve.mid_usd, targets_btc=tuple(targets),
+                      bid_usd=distances(curve.bid), ask_usd=distances(curve.ask))
+```
+
+## The walk, worked through
 
 You **walk the book**: take the asks in turn until the size is done, and report how
 far from the mid the last rung you touch sits.
@@ -73,58 +143,6 @@ If you meet *effective spread* in the literature, that is **2 × |price − mid|
 **0.6428 USD** (0.33 bps) here — twice the number above, because a spread is two-sided
 and a market order is not. Worth saying which convention you mean; on this page "what
 the trade pays" is always the one-sided distance over the mid.
-
-## SQL — `src/datastudy/sql_measures.py`
-
-The 20 levels are 40 columns, so the SQL unpivots them back into rows, cumulative-
-sums with a window function, and takes the first level that reaches each target:
-
-```sql
-WITH r AS (SELECT * FROM book LIMIT 1 OFFSET 431744),
-     mid AS (SELECT (bid_0_price + ask_0_price) / 2 AS m FROM r),
-     sz AS (UNPIVOT r ON COLUMNS('(bid|ask)_[0-9]+_size$')  INTO NAME col VALUE size),
-     px AS (UNPIVOT r ON COLUMNS('(bid|ask)_[0-9]+_price$') INTO NAME col VALUE price),
-     lv AS (SELECT regexp_extract(col, '(bid|ask)_([0-9]+)_size', 1)  AS side,
-                   CAST(regexp_extract(col, '(bid|ask)_([0-9]+)_size', 2)  AS INTEGER) AS lvl,
-                   size FROM sz),
-     lp AS (SELECT regexp_extract(col, '(bid|ask)_([0-9]+)_price', 1) AS side,
-                   CAST(regexp_extract(col, '(bid|ask)_([0-9]+)_price', 2) AS INTEGER) AS lvl,
-                   price FROM px),
-     curve AS (SELECT lv.side, lv.lvl, lp.price,
-                      sum(lv.size) OVER (PARTITION BY lv.side ORDER BY lv.lvl) AS cum
-               FROM lv JOIN lp USING (side, lvl))
-SELECT side,
-       (SELECT m FROM mid) AS mid,
-       min(CASE WHEN cum >= 0.5 THEN abs(price - (SELECT m FROM mid)) END) AS "d0",
-       min(CASE WHEN cum >= 1.0 THEN abs(price - (SELECT m FROM mid)) END) AS "d1",
-       min(CASE WHEN cum >= 2.0 THEN abs(price - (SELECT m FROM mid)) END) AS "d2"
-FROM curve GROUP BY side ORDER BY side
-```
-
-The `COLUMNS('(bid|ask)_[0-9]+_size$')` pattern is a **regex**, not a LIKE: `*_size`
-is compiled as a regex and fails on the `*`. And note `min(CASE WHEN cum >= target
-…)` over an already-cumulative column — that is the walk, not an interpolation.
-
-## Python — `src/datastudy/measures.py`
-
-```python
-def depth_at_row(snapshot: BookSnapshot, row: int = 0,
-                 targets: tuple[float, ...] = TARGETS_BTC) -> DepthAtRow:
-    """How far from the mid you must go to fill each target, walking the book.
-
-    This is the **step** definition: the distance to the first price level at which
-    the cumulative resting size reaches the target. Linear interpolation between
-    levels gives a different — and wrong — answer for a book you walk, not average.
-    """
-    curve = depth_curve(snapshot, row)
-
-    def distances(side: DepthCurveSide) -> tuple[float, ...]:
-        return tuple(float(side.dist_usd[int(np.searchsorted(side.cum_btc, target))])
-                     for target in targets)
-
-    return DepthAtRow(row=row, mid_usd=curve.mid_usd, targets_btc=tuple(targets),
-                      bid_usd=distances(curve.bid), ask_usd=distances(curve.ask))
-```
 
 ## The answer on the real day (row 431,744, 12:00:00.048 UTC)
 
