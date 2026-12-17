@@ -334,6 +334,7 @@ def chart_spread(snap, m):
     """
     import datetime as dt
     import matplotlib
+    from matplotlib.lines import Line2D
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fs.apply(plt)
@@ -364,21 +365,25 @@ def chart_spread(snap, m):
     ax.plot([d(ask)] * 2, [0.22, 0.50], color=fs.RED, lw=2.4)
     ax.plot([0.0, 0.0], [0.34, 0.82], color=fs.GREY, ls=":", lw=1.2)
 
-    ax.annotate("", xy=(d(ask), 0.62), xytext=(d(bid), 0.62),
+    # this row's gap, and the day's spread as four widths centred on the same mid —
+    # median and mean of the 863,465 snapshots, and the two quantiles the measure carries.
+    # The legend carries the numbers, so no span needs a label crowded against it.
+    ax.annotate("", xy=(d(ask), 0.78), xytext=(d(bid), 0.78),
                 arrowprops=dict(arrowstyle="<->", color=fs.AMBER, lw=1.4))
-    ax.text(0.0, 0.66, f"spread {spread:.2f} USD", ha="center", va="bottom",
-            fontsize=9, color=fs.AMBER)
-
-    # the day's median spread, as a width centred on the same mid — a reference to read
-    # this row's gap against, so the row is chosen off the median (0.55 against 0.41)
-    median = m.spread_median_usd
-    lo, hi = -median / 2.0, median / 2.0
-    ax.plot([lo, hi], [0.56, 0.56], color=fs.PURPLE, lw=1.1, ls="--")
-    for x in (lo, hi):
-        ax.plot([x, x], [0.535, 0.585], color=fs.PURPLE, lw=1.1, ls="--")
-    ax.text(d(ask) + 0.06, 0.56, f"day median(spread) {median:.2f} USD", ha="left",
-            va="center", fontsize=8, color=fs.PURPLE)
-    ax.text(0.0, 0.86, f"mid {mid:,.3f}", ha="center", va="bottom", fontsize=8.5,
+    handles = [Line2D([], [], color=fs.AMBER, lw=1.4,
+                      label=f"this row's spread {spread:.2f} USD")]
+    widths = (("median", m.spread_median_usd), ("mean", m.spread_mean_usd),
+              ("p90", m.spread_p90_usd), ("p99", m.spread_p99_usd))
+    for i, (name, width) in enumerate(widths):
+        y = 0.50 + i * 0.065
+        lo, hi = -width / 2.0, width / 2.0
+        ax.plot([lo, hi], [y, y], color=fs.PURPLE, lw=1.1, ls="--")
+        for x in (lo, hi):
+            ax.plot([x, x], [y - 0.018, y + 0.018], color=fs.PURPLE, lw=1.1, ls="--")
+        handles.append(Line2D([], [], color=fs.PURPLE, lw=1.1, ls="--",
+                              label=f"day {name} {width:.2f} USD"))
+    ax.legend(handles=handles, loc="upper left", fontsize=8)
+    ax.text(0.0, 0.92, f"mid {mid:,.3f}", ha="center", va="bottom", fontsize=8.5,
             color=fs.TEXT)
     ax.text(d(bid), 0.16, f"best bid\n{bid:,.2f}", ha="center", va="top", fontsize=8.5,
             color=fs.GREEN)
