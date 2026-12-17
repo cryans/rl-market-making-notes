@@ -66,8 +66,8 @@ computed by hand in the comments above them.
 ```bash
 uv sync                                  # the dev group: pytest, duckdb, numpy, pyarrow, mypy
 uv run python tools/fetch_data.py        # the sample, 315 MB
-uv run pytest -v                         # 29 passed
-                                         # 19 passed, 10 skipped without the sample
+uv run pytest -v                         # 31 passed
+                                         # 19 passed, 12 skipped without the sample
 ```
 
 The fixture is [on its own page](fixture.md), with the arithmetic shown.

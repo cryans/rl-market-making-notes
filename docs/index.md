@@ -230,7 +230,7 @@ something:
   asserted against each other and against a hand-computed fixture of five snapshots
   and six trades, committed as CSV
   ([the worked example](project/checks/fixture.md), `uv run pytest`,
-  30 tests, [the four measures](project/checks/index.md));
+  31 tests, [the four measures](project/checks/index.md));
 - the calculation is typed: `src/datastudy/schema.py` defines the row, column and result
   types ([the types](project/checks/types.md)), `src/datastudy/load.py` is the only module
   that reads parquet, and `src/datastudy/measures.py` is pure functions over those types
@@ -251,7 +251,7 @@ walk-forward split; no model of any kind. This is a study of one day of one file
 
 ## Current state
 
-- **These notes:** 14 pages in 4 navigation groups, 8 charts, built from `docs/` with
-  `mkdocs build --strict`, and 30 tests passing (`uv run pytest`; 19 with 11 skips
-  before the sample is fetched).
+- **These notes:** 16 pages, 8 charts, built from `docs/` with
+  `mkdocs build --strict`, and 31 tests passing (`uv run pytest`; 19 passed and 12
+  skipped before the sample is fetched).
 - Two days of work, one dataset, no model.

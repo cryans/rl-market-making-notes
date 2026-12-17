@@ -115,7 +115,7 @@ uv run mkdocs build --strict      # HTML into site/
 ```
 
 Checked by GitHub Actions on every push to `main` (`.github/workflows/ci.yml`): the
-type-check, the 30 tests and a strict docs build. **Nothing is published** — the
+type-check, the 31 tests and a strict docs build. **Nothing is published** — the
 notes are read in the repository under [`docs/`](docs/index.md), and
 `mkdocs build --strict` stays in CI so a broken relative link, a missing image or a
 page left out of the nav cannot land on `main`.
