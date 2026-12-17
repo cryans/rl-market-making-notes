@@ -35,7 +35,7 @@ depth = measures.depth_at_row(snap, 431744)  # DepthAtRow
 | --- | --- | --- | --- |
 | **row** | `Level`, `BookSnapshot`, `Trade` | `load.snapshot`, `load.trades`, `fixture` | one row at a time; the fixture |
 | **column** | `BookSeries`, `TradeSeries`, `MinuteBins`, `MidMoveSeries`, `LadderSeries` | `load.book_series`, `load.trade_series`, `measures.minute_bins`, `measures.mid_move_series`, `load.ladder_series` | the measures, the charts |
-| **result** | `SpreadAndMid`, `MidMoves`, `DepthAtRow`, `LadderCoverage`, `MinuteVolume`, `DepthCurve`, `BookCadence`, `TradeCadence` | `measures.*`, `sql_measures.*` | the pages, the tests |
+| **result** | `SpreadAndMid`, `MidMoves`, `DepthAtRow`, `LadderCoverage`, `MinuteVolume`, `Histogram`, `DepthCurve`, `BookCadence`, `TradeCadence` | `measures.*`, `sql_measures.*` | the pages, the tests |
 
 Row types exist because one row is what you can look at — and what
 [the worked example](fixture.md) is written in. Column types exist because 863,465
@@ -242,6 +242,21 @@ target at all — the boundary of `DepthAtRow`, which assumes the walk reaches i
 | `vol_max_btc` | `float` |
 | `busiest_minute` | `str` |
 | `fewest_prints` | `int` |
+
+### `Histogram`
+
+The shape of one column over the day — the distribution, not a summary of it.
+
+| field | type | what it holds |
+| --- | --- | --- |
+| `width_usd` | `float` | the bin width |
+| `edges_usd` | `F64` | one entry more than `counts`: bin *i* is `[edges[i], edges[i+1])` |
+| `counts` | `I64` | snapshots in each bin |
+| `over` | `int` | values at or beyond the last edge — the spread's tail past the cap |
+
+Derived: `len()` (the number of bins), `binned` (how many values fell inside them).
+Both implementations return this type: `measures.spread_histogram` / `mid_histogram` and
+`sql_measures.spread_histogram` / `mid_histogram`, compared bin for bin.
 
 ### `DepthCurve` and `DepthCurveSide`
 

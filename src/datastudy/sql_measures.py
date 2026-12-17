@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The same four measures, in SQL (DuckDB).
+"""The same four measures, and the day's distribution, in SQL (DuckDB).
 
 Each function mirrors one in `measures.py`, takes the same arguments, and returns
 the **same result type** from `schema.py` — so the two implementations are compared
@@ -12,12 +12,19 @@ from __future__ import annotations
 from pathlib import Path
 
 import duckdb
+import numpy as np
 
-from datastudy.schema import DepthAtRow, LadderCoverage, MidMoves, MinuteVolume, SpreadAndMid
+from datastudy.schema import (DepthAtRow, Histogram, LadderCoverage, MidMoves, MinuteVolume,
+                              SpreadAndMid)
 
 SPREAD_REF_USD: float = 0.41
 TARGETS_BTC: tuple[float, ...] = (0.5, 1.0, 2.0)
 LEVELS = 20      # the published book table: 20 price levels per side
+
+TICK_USD: float = 0.01
+SPREAD_BIN_TICKS: int = 5        # 0.05 USD bins, as in measures.py
+SPREAD_CAP_TICKS: int = 200      # the tail past 2.00 USD is counted, not binned
+MID_BIN_USD: float = 1.0
 
 SPREAD_SQL = """
 SELECT count(*)                                                   AS snapshots,
@@ -145,6 +152,27 @@ SELECT count(*)                                     AS n_minutes,
 FROM m
 """
 
+# The spread is binned in whole **ticks** — `round(spread / 0.01)` first, then integer
+# division — because the day's prices sit on the 0.01 grid and binning `spread / 0.05`
+# instead puts 0.15 on the wrong side of a boundary. Bin -1 is the tail past the cap.
+SPREAD_HISTOGRAM_SQL = """
+SELECT CASE WHEN b < {bins} THEN b ELSE -1 END AS bin,
+       count(*)                                AS n
+FROM (SELECT CAST(round((ask_0_price - bid_0_price) / 0.01) AS BIGINT) // {bin_ticks} AS b
+      FROM book)
+GROUP BY 1 ORDER BY 1
+"""
+
+# The mid is an average, not a quoted price, so it is binned in plain USD bands — no
+# grid to land on. `floor` of the band index is the band, and the wrapper fills the
+# empty bands the GROUP BY does not return.
+MID_HISTOGRAM_SQL = """
+SELECT CAST(floor((bid_0_price + ask_0_price) / 2 / {bin_usd}) AS BIGINT) AS band,
+       count(*)                                                          AS n
+FROM book
+GROUP BY band ORDER BY band
+"""
+
 
 def connect(book_path: Path, trades_path: Path | None = None) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect()
@@ -217,6 +245,44 @@ def minute_volume(con: duckdb.DuckDBPyConnection) -> MinuteVolume:
         busiest_minute=str(r["busiest_minute"]),
         fewest_prints=int(r["fewest_prints"]),
     )
+
+
+def spread_histogram(con: duckdb.DuckDBPyConnection, bin_ticks: int = SPREAD_BIN_TICKS,
+                     cap_ticks: int = SPREAD_CAP_TICKS) -> Histogram:
+    """The spread's distribution, from the SQL — the same `Histogram` as the Python.
+
+    The query returns only the bins that have rows, and the tail as bin -1; the empty
+    bins are zeros, which is how the two ends up comparable bin for bin.
+    """
+    bins = cap_ticks // bin_ticks
+    rows = con.execute(
+        SPREAD_HISTOGRAM_SQL.format(bin_ticks=bin_ticks, bins=bins)).fetchall()
+    counts = np.zeros(bins, dtype=np.int64)
+    over = 0
+    for b, n in rows:
+        if int(b) < 0:
+            over = int(n)
+        else:
+            counts[int(b)] = int(n)
+    width_usd = bin_ticks * TICK_USD
+    return Histogram(width_usd=width_usd, edges_usd=np.arange(bins + 1) * width_usd,
+                     counts=counts, over=over)
+
+
+def mid_histogram(con: duckdb.DuckDBPyConnection, bin_usd: float = MID_BIN_USD) -> Histogram:
+    """The mid's distribution, from the SQL — bands from the lowest occupied to the top.
+
+    `GROUP BY` returns no row for an empty band, so the range is rebuilt from the
+    lowest and highest band the query did return.
+    """
+    rows = con.execute(MID_HISTOGRAM_SQL.format(bin_usd=bin_usd)).fetchall()
+    lo = min(int(b) for b, _ in rows)
+    hi = max(int(b) for b, _ in rows)
+    counts = np.zeros(hi - lo + 1, dtype=np.int64)
+    for b, n in rows:
+        counts[int(b) - lo] = int(n)
+    return Histogram(width_usd=float(bin_usd), edges_usd=np.arange(lo, hi + 2) * bin_usd,
+                     counts=counts, over=0)
 
 
 def ladder_coverage(con: duckdb.DuckDBPyConnection,

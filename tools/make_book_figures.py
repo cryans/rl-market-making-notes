@@ -12,6 +12,8 @@ for the main narrative yet:
                                  between them, the mid halfway
   5. `mid-moves.png`             how far the mid moves over 1 s, 10 s and 60 s, and how
                                  often that is further than the whole spread
+  6. `spread-mid-histogram.png`  the day's distribution: the spread in 0.05 USD bins and
+                                 the mid in 1.00 USD bands
 
 Run:
     MPLBACKEND=Agg MPLCONFIGDIR=/tmp/mplc \
@@ -424,6 +426,62 @@ def chart_spread(snap, m):
           f"mid mean {m.mid_mean_usd:,.1f}")
 
 
+def chart_histograms(book, m):
+    """The day's distribution: the spread on the left, the mid on the right.
+
+    Bars come from `measures.spread_histogram` — 0.05 USD bins, binned in whole ticks —
+    and `measures.mid_histogram`, 1.00 USD bands. The lines on the left are the quantiles
+    of `measures.spread_and_mid`, so the picture and the table cannot disagree.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import StrMethodFormatter
+    fs.apply(plt)
+    hs, hm = measures.spread_histogram(book), measures.mid_histogram(book)
+    fig, ax = plt.subplots(1, 2, figsize=(11.0, 4.2), dpi=150)
+
+    ax[0].bar(hs.edges_usd[:-1], hs.counts, width=hs.width_usd, align="edge",
+              color=fs.BLUE, alpha=0.9, lw=0)
+    ax[0].axvline(m.spread_median_usd, color=fs.AMBER, lw=1.3, ls="--",
+                  label=f"median {m.spread_median_usd:.2f} USD")
+    ax[0].axvline(m.spread_p99_usd, color=fs.PURPLE, lw=1.3, ls="--",
+                  label=f"p99 {m.spread_p99_usd:.2f} USD")
+    ax[0].set_yscale("log")
+    ax[0].set_xlim(0.0, 2.0)
+    ax[0].set_xlabel(f"spread (USD), bins of {hs.width_usd:.2f}")
+    ax[0].set_ylabel("snapshots (log)")
+    ax[0].set_title(f"the spread — {len(hs)} bins, {hs.binned:,} inside them\n"
+                    f"{hs.over:,} past 2.00 USD, the widest {m.spread_max_usd:.2f}",
+                    fontsize=10)
+    ax[0].legend(fontsize=8, loc="best")
+    ax[0].grid(alpha=0.25)
+
+    ax[1].bar(hm.edges_usd[:-1], hm.counts, width=hm.width_usd, align="edge",
+              color=fs.GREEN, alpha=0.9, lw=0)
+    ax[1].axvline(m.mid_mean_usd, color=fs.AMBER, lw=1.3, ls="--",
+                  label=f"mean {m.mid_mean_usd:,.1f} USD")
+    ax[1].set_xlabel(f"mid (USD), bands of {hm.width_usd:.0f}")
+    ax[1].set_ylabel("snapshots")
+    ax[1].set_title(f"the mid — {len(hm)} bands, {hm.binned:,} snapshots in them",
+                    fontsize=10)
+    ax[1].xaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
+    ax[1].legend(fontsize=8, loc="best")
+    ax[1].grid(alpha=0.25)
+
+    fig.suptitle("The day's distribution — Binance BTC/USDT, 2022-10-01, 863,465 snapshots",
+                 fontsize=11)
+    fig.tight_layout()
+    out = IMG / "spread-mid-histogram.png"
+    fig.savefig(out)
+    plt.close(fig)
+    print("wrote", out.name)
+    print(f"  spread: {len(hs)} bins of {hs.width_usd:.2f} USD, {hs.binned:,} inside, "
+          f"{hs.over:,} past the cap, modal bin {int(hs.counts.max()):,}")
+    print(f"  mid:    {len(hm)} bands of {hm.width_usd:.0f} USD, {hm.binned:,} inside, "
+          f"from {hm.edges_usd[0]:,.0f} to {hm.edges_usd[-1]:,.0f}")
+
+
 def chart_mid_moves(book):
     """How far the mid moves over 1 s, 10 s and 60 s — and how often that beats a spread.
 
@@ -493,7 +551,9 @@ def main() -> int:
     ts_all = book.ts_ns
     chart_ladder(bp, bs, ap, as_, ts)
     chart_cumulative(c)
-    chart_spread(load.snapshot(BOOK, SPREAD_ROW), measures.spread_and_mid(book))
+    sm = measures.spread_and_mid(book)
+    chart_spread(load.snapshot(BOOK, SPREAD_ROW), sm)
+    chart_histograms(book, sm)
     chart_mid_moves(book)
     d = measures.depth_at_row(snap, ROW)
     chart_walk_step(c, d)

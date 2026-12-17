@@ -35,9 +35,9 @@ from datastudy import load
 from datastudy import measures as M
 from datastudy import sql_measures as S
 from datastudy.measures import DAY_START_NS  # noqa: F401  (the fixture's day)
-from datastudy.schema import (BookCadence, BookSeries, DepthAtRow, GridStep, LadderSeries,
-                              MidMoves, MinuteVolume, SpreadAndMid, TradeCadence,
-                              TradeSeries)
+from datastudy.schema import (BookCadence, BookSeries, DepthAtRow, GridStep, Histogram,
+                              LadderSeries, MidMoves, MinuteVolume, SpreadAndMid,
+                              TradeCadence, TradeSeries)
 
 # the tests live in tests/; the code they test lives in tools/, which
 # [tool.pytest.ini_options] pythonpath puts on sys.path
@@ -70,6 +70,16 @@ def assert_same(got, want) -> None:
                 _same_scalar(a, b, f"{f.name}[{i}]")
         else:
             _same_scalar(g, w, f.name)
+
+
+def assert_same_histogram(got, want) -> None:
+    """Two histograms are the same distribution: same edges, bin for bin, same tail."""
+    assert type(got) is type(want), \
+        f"type mismatch: {type(got).__name__} vs {type(want).__name__}"
+    assert got.width_usd == want.width_usd, got.width_usd
+    assert got.over == want.over, f"over: {got.over} vs {want.over}"
+    assert np.array_equal(got.edges_usd, want.edges_usd), "edges differ"
+    assert np.array_equal(got.counts, want.counts), "counts differ"
 
 
 # ----------------------------------------------------------------- fixtures
@@ -186,6 +196,43 @@ def test_pre_day_rows_are_excluded(trades):
     assert v.vol_max_btc == pytest.approx(1.0, abs=1e-9)
 
 
+def test_the_histograms_python_are_right(book):
+    """The distribution, worked by hand on the fixture.
+
+    Spreads are `[0.40, 0.20, 0.40, 0.40, 0.80]` USD — ticks 40, 20, 40, 40, 80 — so in
+    bins of five ticks: one in bin 4 (0.20–0.25), three in bin 8 (0.40–0.45), one in bin
+    16 (0.80–0.85) and nothing past the 2.00 USD cap. Mids are `[100.20, 100.70, 100.40,
+    101.50, 101.90]` USD — bands 100 and 101 — three in the first and two in the second.
+    """
+    h = M.spread_histogram(book)
+    assert len(h) == 40
+    assert h.width_usd == pytest.approx(0.05, abs=1e-12)
+    assert h.edges_usd[0] == 0.0 and h.edges_usd[-1] == pytest.approx(2.0, abs=1e-12)
+    assert h.counts[4] == 1
+    assert h.counts[8] == 3
+    assert h.counts[16] == 1
+    assert h.binned == len(F.BOOK_ROWS) and h.over == 0
+
+    m = M.mid_histogram(book)
+    assert len(m) == 2
+    assert m.edges_usd.tolist() == [100.0, 101.0, 102.0]
+    assert m.counts.tolist() == [3, 2]
+    assert m.binned == len(F.BOOK_ROWS) and m.over == 0
+
+
+def test_the_histograms_sql_are_right(con):
+    """The same fixture, counted by the two DuckDB queries."""
+    h = S.spread_histogram(con)
+    assert len(h) == 40
+    assert h.counts[4] == 1 and h.counts[8] == 3 and h.counts[16] == 1
+    assert h.binned == len(F.BOOK_ROWS) and h.over == 0
+
+    m = S.mid_histogram(con)
+    assert m.edges_usd.tolist() == [100.0, 101.0, 102.0]
+    assert m.counts.tolist() == [3, 2]
+    assert m.binned == len(F.BOOK_ROWS) and m.over == 0
+
+
 # --------------------------------------- 2. do the two implementations agree?
 
 def test_python_and_sql_agree_on_the_fixture(book, trades, snapshot, con):
@@ -193,6 +240,15 @@ def test_python_and_sql_agree_on_the_fixture(book, trades, snapshot, con):
     assert_same(M.mid_moves(book, 1), S.mid_moves(con, 1))
     assert_same(M.depth_at_row(snapshot), S.depth_at_row(con, 0))
     assert_same(M.minute_volume(M.minute_bins(trades)), S.minute_volume(con))
+    assert_same_histogram(M.spread_histogram(book), S.spread_histogram(con))
+    assert_same_histogram(M.mid_histogram(book), S.mid_histogram(con))
+
+
+@needs_real
+def test_python_and_sql_agree_on_the_real_histograms(real_book, real_con):
+    """Integration: both distributions, bin for bin, on the whole day."""
+    assert_same_histogram(M.spread_histogram(real_book), S.spread_histogram(real_con))
+    assert_same_histogram(M.mid_histogram(real_book), S.mid_histogram(real_con))
 
 
 @needs_real
@@ -465,6 +521,28 @@ def test_the_venue_rules_page_is_what_the_day_says():
     dust = M.prints_below_notional(load.trade_series(REAL_TRADES), 5.0)
     assert dust == 22528
     assert "## Dust: 22,528 prints below the minimum notional" in page
+
+
+@needs_real
+def test_the_histograms_the_page_quotes(real_book):
+    """Integration: the two distributions the spread page prints, on the whole day.
+
+    40 bins of 0.05 USD, 862,445 snapshots inside them and 1,020 past the 2.00 USD cap —
+    and the modal bin is 0.00–0.05 USD, a fifth of the day at one or two ticks. The mid
+    lands in 324 bands of 1.00 USD, from 19,160 to 19,483, with all 863,465 inside them.
+    """
+    h = M.spread_histogram(real_book)
+    assert len(h) == 40
+    assert h.binned == 862445 and h.over == 1020
+    assert h.binned + h.over == 863465
+    assert int(h.counts[0]) == 207076
+    assert round(100 * int(h.counts[0]) / 863465, 1) == 24.0
+
+    m = M.mid_histogram(real_book)
+    assert len(m) == 324                       # 19,160 .. 19,483 USD
+    assert m.edges_usd[0] == pytest.approx(19160.0)
+    assert m.edges_usd[-1] == pytest.approx(19484.0)
+    assert m.binned == 863465 and m.over == 0
 
 
 # ------------- 4. are the results typed, and is the calculation separated?

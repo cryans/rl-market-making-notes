@@ -19,3 +19,7 @@ tools/.mplcache/
 # The local copies of the cited articles: third-party text, kept out of the
 # repository on purpose. `python tools/archive_sources.py` puts them back.
 sources/archive/
+
+# editor swap files
+*.swp
+*.swo

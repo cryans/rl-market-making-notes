@@ -13,6 +13,10 @@ the measures are reductions of them, so a chart and a sentence cannot disagree.
 same result types. `tests/test_measures.py` asserts that the two agree — and that both
 are right, against a fixture worked out by hand.
 
+`spread_histogram` and `mid_histogram` are the distribution rather than a summary: the
+shape of the spread in 0.05 USD bins (binned in whole ticks) and of the mid in 1.00 USD
+bands. Both are implemented twice as well, and compared bin for bin.
+
 `grid_step` and `prints_below_notional` are what the venue's rules page measures off
 the same series: the tick and the step the day obeys, and the prints that are smaller
 than an order is allowed to be.
@@ -27,9 +31,9 @@ from statistics import median
 import numpy as np
 
 from datastudy.schema import (BookCadence, BookSeries, BookSnapshot, DepthAtRow, DepthCurve,
-                    DepthCurveSide, GridStep, LadderCoverage, LadderSeries, MidMoveSeries,
-                    MidMoves, MinuteBins, MinuteVolume, SpreadAndMid, TradeCadence,
-                    TradeSeries)
+                    DepthCurveSide, GridStep, Histogram, LadderCoverage, LadderSeries,
+                    MidMoveSeries, MidMoves, MinuteBins, MinuteVolume, SpreadAndMid,
+                    TradeCadence, TradeSeries)
 
 DAY_START_NS: int = 1664582400000000000      # 2022-10-01 00:00:00 UTC
 DAY_END_NS: int = 1664668800000000000        # 2022-10-02 00:00:00 UTC
@@ -41,6 +45,16 @@ MINUTES_PER_DAY: int = 1440
 SPREAD_REF_USD: float = 0.41
 
 TARGETS_BTC: tuple[float, ...] = (0.5, 1.0, 2.0)
+
+# The distribution. The spread is binned in whole **ticks** — 5 of them, 0.05 USD —
+# because the day's prices sit on the 0.01 grid (`grid_step` measures it) and binning
+# `spread / 0.05` instead puts values on the wrong side of a boundary. The tail past
+# 2.00 USD is counted rather than binned; the mid is binned in 1.00 USD bands, which
+# need no grid because the mid is an average, not a price.
+TICK_USD: float = 0.01
+SPREAD_BIN_TICKS: int = 5
+SPREAD_CAP_TICKS: int = 200
+MID_BIN_USD: float = 1.0
 
 
 # ================================================================== the series
@@ -114,6 +128,45 @@ def spread_and_mid(book: BookSeries) -> SpreadAndMid:
         spread_max_usd=float(spread.max()),
         pct_le_half_usd=float(100 * (spread <= 0.5).mean()),
         mid_mean_usd=float(mid.mean()),
+    )
+
+
+def spread_histogram(book: BookSeries, bin_ticks: int = SPREAD_BIN_TICKS,
+                     cap_ticks: int = SPREAD_CAP_TICKS) -> Histogram:
+    """The shape of the spread: how many snapshots sit in each bin of the tick grid.
+
+    Bins are whole ticks — `round(spread / 0.01)` first, then integer division — so the
+    bin edge cannot land either side of a value the way `spread / 0.05` can: 0.15 USD is
+    2.9999999999999996 bins of 0.05 and would fall in the bin below its own. The tail
+    past `cap_ticks` is counted in `over` rather than binned.
+    """
+    ticks = np.rint(book.spread_usd / TICK_USD).astype(np.int64)
+    bin_of = ticks // bin_ticks
+    bins = cap_ticks // bin_ticks
+    inside = bin_of < bins
+    width_usd = bin_ticks * TICK_USD
+    return Histogram(
+        width_usd=width_usd,
+        edges_usd=np.arange(bins + 1) * width_usd,
+        counts=np.bincount(bin_of[inside], minlength=bins).astype(np.int64),
+        over=int((~inside).sum()),
+    )
+
+
+def mid_histogram(book: BookSeries, bin_usd: float = MID_BIN_USD) -> Histogram:
+    """The shape of the mid: how long the price spent in each `bin_usd` band.
+
+    The bands start at the bottom of the lowest occupied one and end one past the top,
+    so every snapshot is inside a bin and `over` is zero. The mid is an average and not
+    a quoted price, so there is no tick grid to bin on.
+    """
+    band_of = np.floor(book.mid_usd / bin_usd).astype(np.int64)
+    lo, hi = int(band_of.min()), int(band_of.max())
+    return Histogram(
+        width_usd=float(bin_usd),
+        edges_usd=np.arange(lo, hi + 2) * bin_usd,
+        counts=np.bincount(band_of - lo, minlength=hi - lo + 1).astype(np.int64),
+        over=0,
     )
 
 

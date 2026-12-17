@@ -20,7 +20,8 @@ CSV so they can be checked in a spreadsheet.
   file handling. **series** (`depth_curve`, `mid_move_series`, `minute_bins`, `book_cadence`,
   `trade_cadence`) produce what the charts draw; **measures** (`spread_and_mid`,
   `mid_moves`, `depth_at_row`, `minute_volume`) reduce a series to the numbers these
-  pages publish.
+  pages publish; `spread_histogram` and `mid_histogram` build the day's **distribution**,
+  which is a reduction too.
 - **`sql_measures.py` — the same four in SQL**, returning the *same result
   objects*, so the two are compared object to object rather than dict to dict.
 
@@ -62,8 +63,8 @@ computed by hand in the comments above them.
 ```bash
 uv sync                                  # the dev group: pytest, duckdb, numpy, pyarrow, mypy
 uv run python tools/fetch_data.py        # the sample, 315 MB
-uv run pytest -v                         # 31 passed
-                                         # 19 passed, 12 skipped without the sample
+uv run pytest -v                         # 35 passed
+                                         # 21 passed, 14 skipped without the sample
 ```
 
 The fixture is [on its own page](fixture.md), with the arithmetic shown.
@@ -74,6 +75,10 @@ The fixture is [on its own page](fixture.md), with the arithmetic shown.
 | 2 | [the depth curve](depth.md) | `DEPTH_SQL` | `measures.depth_at_row` | row 0 → **0.20/0.20/0.30** | row 431,744 → **0.44/0.60/0.72** | `test_depth_*_is_right` |
 | 3 | [how far the mid moves](mid-moves.md) | `MID_MOVES_SQL` | `measures.mid_moves` | 4 windows → median **0.45** | 79.2 % of 10 s windows |
 | 4 | [per-minute volume](minute-volume.md) | `MINUTE_VOLUME_SQL` | `measures.minute_volume` | 2 min → median **0.80** | 1,440 min → median **96.5** | `test_minute_volume_*_is_right` |
+
+One page goes a step further: [the spread and the mid](spread.md#the-distribution-over-the-day)
+also builds the day's **distribution** — a histogram of the spread in 0.05 USD bins and
+of the mid in 1.00 USD bands — in both implementations, compared bin for bin.
 
 All four are also compared directly, and the separation is enforced:
 

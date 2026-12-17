@@ -72,6 +72,93 @@ def spread_and_mid(book: BookSeries) -> SpreadAndMid:
 `quantile_cont` and `np.percentile` both interpolate linearly at position
 `(n − 1)·q`. That is an assumption, not a coincidence, and the test is what holds it.
 
+## The distribution over the day
+
+![The spread and the mid as histograms](../../img/spread-mid-histogram.png)
+
+*Left: the spread of all 863,465 snapshots in 0.05 USD bins, on a log count — 40 bins up
+to 2.00 USD, with the **1,020** snapshots past that counted instead of binned (the widest
+is **15.62 USD**); the dashed lines are the median and p99. Right: the mid in 1.00 USD
+bands — 324 of them, 19,160 to 19,483 — with the day's mean marked.*
+
+**Reading it.** The spread is not one number over a day. The modal bin is **0.00–0.05
+USD**, holding **207,076** snapshots — **24.0 %** of the file at four ticks or less, and
+**177,022** of those at exactly one tick, 0.01 USD. Above it the bins thin out slowly,
+which is why the median (0.41) sits well above the mode and the mean (0.426) barely above
+the median. The mid is a different shape: it ranged **323.68 USD** over the day, 19,160.19
+to 19,483.87, and the 324 bands say where the price spent its time.
+
+✓ `test_the_histograms_python_are_right` · ✓ `test_the_histograms_sql_are_right` — [the check](#the-check)
+
+### SQL — the two histograms
+
+The spread is binned in **whole ticks** — `round(spread / 0.01)` first, then integer
+division — because the day's prices sit on the 0.01 grid, and binning `spread / 0.05`
+would put 0.15 USD on the wrong side of a boundary. Bin **-1** is the tail past the cap.
+
+```sql
+SELECT CASE WHEN b < 40 THEN b ELSE -1 END AS bin,
+       count(*)                                AS n
+FROM (SELECT CAST(round((ask_0_price - bid_0_price) / 0.01) AS BIGINT) // 5 AS b
+      FROM book)
+GROUP BY 1 ORDER BY 1
+```
+
+The mid is an average and not a quoted price, so it needs no grid — and the bands the
+`GROUP BY` never returns (an hour with no snapshot in it) read as zero in the wrapper:
+
+```sql
+SELECT CAST(floor((bid_0_price + ask_0_price) / 2 / 1.0) AS BIGINT) AS band,
+       count(*)                                                          AS n
+FROM book
+GROUP BY band ORDER BY band
+```
+
+### Python — the two histograms
+
+```python
+def spread_histogram(book: BookSeries, bin_ticks: int = SPREAD_BIN_TICKS,
+                     cap_ticks: int = SPREAD_CAP_TICKS) -> Histogram:
+    """The shape of the spread: how many snapshots sit in each bin of the tick grid.
+
+    Bins are whole ticks — `round(spread / 0.01)` first, then integer division — so the
+    bin edge cannot land either side of a value the way `spread / 0.05` can: 0.15 USD is
+    2.9999999999999996 bins of 0.05 and would fall in the bin below its own. The tail
+    past `cap_ticks` is counted in `over` rather than binned.
+    """
+    ticks = np.rint(book.spread_usd / TICK_USD).astype(np.int64)
+    bin_of = ticks // bin_ticks
+    bins = cap_ticks // bin_ticks
+    inside = bin_of < bins
+    width_usd = bin_ticks * TICK_USD
+    return Histogram(
+        width_usd=width_usd,
+        edges_usd=np.arange(bins + 1) * width_usd,
+        counts=np.bincount(bin_of[inside], minlength=bins).astype(np.int64),
+        over=int((~inside).sum()),
+    )
+
+
+def mid_histogram(book: BookSeries, bin_usd: float = MID_BIN_USD) -> Histogram:
+    """The shape of the mid: how long the price spent in each `bin_usd` band.
+
+    The bands start at the bottom of the lowest occupied one and end one past the top,
+    so every snapshot is inside a bin and `over` is zero. The mid is an average and not
+    a quoted price, so there is no tick grid to bin on.
+    """
+    band_of = np.floor(book.mid_usd / bin_usd).astype(np.int64)
+    lo, hi = int(band_of.min()), int(band_of.max())
+    return Histogram(
+        width_usd=float(bin_usd),
+        edges_usd=np.arange(lo, hi + 2) * bin_usd,
+        counts=np.bincount(band_of - lo, minlength=hi - lo + 1).astype(np.int64),
+        over=0,
+    )
+```
+
+`np.bincount` and `count(*) … GROUP BY` are the same count: the test compares the two
+histograms **bin for bin**, edges and tail included, on the fixture and on the whole day.
+
 ## One row, by hand
 
 Row 431,763 — [raw data](../rows.md).
@@ -132,3 +219,15 @@ Worked by hand: median **0.40**, mean **0.44**, p90 **0.64** (0.4 + 0.6·0.4), p
 - `test_spread_and_mid_sql_is_right` — the DuckDB result against the same
 - `test_python_and_sql_agree_on_the_fixture`, `…_real_sample` — the two against each
   other, and the real day's numbers against the published ones
+
+And the two distributions, worked by hand on the same fixture: spreads `[0.40, 0.20, 0.40,
+0.40, 0.80]` are ticks 40, 20, 40, 40, 80 — so in bins of five ticks, **1** in bin 4
+(0.20–0.25), **3** in bin 8 (0.40–0.45), **1** in bin 16 (0.80–0.85), nothing past the cap;
+mids `[100.20, 100.70, 100.40, 101.50, 101.90]` fall in bands 100 and 101, so **3** then
+**2**.
+
+- `test_the_histograms_python_are_right`, `test_the_histograms_sql_are_right` — the bins
+  above, from numpy and from DuckDB
+- `test_python_and_sql_agree_on_the_real_histograms` — the two implementations, bin for
+  bin, edges and tail included, on the whole day
+- `test_the_histograms_the_page_quotes` — the numbers under the histogram, asserted
