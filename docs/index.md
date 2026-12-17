@@ -251,7 +251,7 @@ walk-forward split; no model of any kind. This is a study of one day of one file
 
 ## Current state
 
-- **These notes:** 15 pages, 6 charts, built from `docs/` with
+- **These notes:** 15 pages, 7 charts, built from `docs/` with
   `mkdocs build --strict`, and 31 tests passing (`uv run pytest`; 19 passed and 12
   skipped before the sample is fetched).
 - Two days of work, one dataset, no model.

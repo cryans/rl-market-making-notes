@@ -8,6 +8,8 @@ for the main narrative yet:
                                  X USD of the mid, cumulatively
   3. `book-heatmap-60s.png`      60 seconds of the book as a price x time heatmap:
                                  where the resting size sits, and how it moves
+  4. `spread-distribution.png`   the day's quoted spread: its distribution, and how
+                                 much of the day is at or under a given spread
 
 Run:
     MPLBACKEND=Agg MPLCONFIGDIR=/tmp/mplc \
@@ -316,15 +318,72 @@ def chart_heatmap_binned(ts_all, band=2.0, binw=0.1):
     return mat
 
 
+def chart_spread(book, m):
+    """The quoted spread over the day: its distribution, and the day under a given one.
+
+    `book` is the `BookSeries` and `m` the `measures.spread_and_mid` result, so the lines
+    are drawn at the published numbers rather than a second pass over the column.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fs.apply(plt)
+    spread = book.spread_usd
+    fig, ax = plt.subplots(1, 2, figsize=(11.0, 4.2), dpi=150)
+
+    ax[0].hist(spread, bins=np.linspace(0.0, 2.0, 201), color=fs.BLUE, alpha=0.85, lw=0)
+    ax[0].axvline(m.spread_median_usd, color=fs.RED, lw=1.3,
+                  label=f"median {m.spread_median_usd:.2f}")
+    ax[0].axvline(m.spread_p90_usd, color=fs.AMBER, lw=1.2,
+                  label=f"p90 {m.spread_p90_usd:.2f}")
+    ax[0].axvline(m.spread_p99_usd, color=fs.PURPLE, lw=1.2,
+                  label=f"p99 {m.spread_p99_usd:.2f}")
+    ax[0].set_yscale("log")
+    ax[0].set_xlim(0.0, 2.0)
+    ax[0].set_xlabel("spread (USD)")
+    ax[0].set_ylabel("snapshots (log)")
+    ax[0].set_title(f"the distribution — {m.snapshots:,} snapshots, clipped at 2 USD",
+                    fontsize=10)
+    ax[0].legend(fontsize=8)
+    ax[0].grid(alpha=0.25)
+
+    # the empirical CDF: how much of the day sits at or under a given spread
+    xs = np.linspace(0.0, 2.0, 401)
+    share = 100.0 * np.searchsorted(np.sort(spread), xs, side="right") / spread.size
+    ax[1].plot(xs, share, color=fs.GREEN, lw=1.6)
+    ax[1].plot([0.5], [m.pct_le_half_usd], "o", color=fs.RED, ms=5)
+    ax[1].annotate(f"{m.pct_le_half_usd:.1f} % of snapshots at 0.50 USD or less",
+                   xy=(0.5, m.pct_le_half_usd), xytext=(0.62, 18.0), fontsize=8.5,
+                   color=fs.TEXT, arrowprops=dict(arrowstyle="->", color=fs.TEXT, lw=0.8))
+    ax[1].set_xlim(0.0, 2.0)
+    ax[1].set_ylim(0.0, 100.0)
+    ax[1].set_xlabel("spread (USD)")
+    ax[1].set_ylabel("share at or under it (%)")
+    ax[1].set_title("the day under a given spread", fontsize=10)
+    ax[1].grid(alpha=0.25)
+
+    fig.suptitle("The quoted spread — one day of Binance BTC/USDT, 2022-10-01", fontsize=11)
+    fig.tight_layout()
+    out = IMG / "spread-distribution.png"
+    fig.savefig(out)
+    plt.close(fig)
+    print("wrote", out.name)
+    print(f"  median {m.spread_median_usd:.2f}, p90 {m.spread_p90_usd:.2f}, "
+          f"p99 {m.spread_p99_usd:.2f}, max {m.spread_max_usd:.2f}, "
+          f"{m.pct_le_half_usd:.1f} % at 0.50 USD or less")
+
+
 def main() -> int:
     IMG.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     snap = load.snapshot(BOOK, ROW)
     c = measures.depth_curve(snap, ROW)
     bp, bs, ap, as_, ts = c.bid.price_usd, c.bid.size_btc, c.ask.price_usd, c.ask.size_btc, c.ts_ns
-    ts_all = load.book_series(BOOK).ts_ns
+    book = load.book_series(BOOK)
+    ts_all = book.ts_ns
     chart_ladder(bp, bs, ap, as_, ts)
     chart_cumulative(c)
+    chart_spread(book, measures.spread_and_mid(book))
     d = measures.depth_at_row(snap, ROW)
     chart_walk_step(c, d)
     chart_heatmap(ts_all)

@@ -1,5 +1,11 @@
 # 2. The spread and the mid
 
+![The quoted spread over the day: its distribution, and the share of snapshots at or under a given one](../../img/spread-distribution.png)
+
+*Left: every snapshot's spread, clipped at 2 USD, on a log count so the tail stays
+visible. Right: the same day as an empirical CDF. Drawn from `measures.spread_and_mid`
+over 863,465 snapshots — the lines sit at the numbers the page quotes.*
+
 **The question.** Every snapshot has a best bid and a best ask. What is the
 distribution of the spread and the mid over the day?
 
@@ -9,6 +15,52 @@ distribution of the spread and the mid over the day?
 > [Wikipedia's *Bid–ask spread*](https://en.wikipedia.org/wiki/Bid%E2%80%93ask_spread)
 > (retrieved 2026-12-17). On this day: a median **0.41 USD** on a **0.01 USD** tick —
 > 0.21 bps of a 19,325.8 mid.
+
+**Reading the chart.** The spread lives on a 0.01 USD tick, and the day sits on a
+handful of them: **0.41 USD** is the median — 0.21 bps of a 19,325.8 mid — and
+**59.5 %** of all 863,465 snapshots are at 0.50 USD or less. The tail is real but
+short: p90 is 0.88, p99 is 1.36, and the widest spread in the file is **15.62 USD**.
+The two panels say the same thing twice — the left counts the snapshots at each
+spread, the right is the share of the day at or under a given one.
+
+✓ `test_spread_and_mid_sql_is_right` · ✓ `test_spread_and_mid_python_is_right` — [the check](#the-check)
+
+## SQL — `src/datastudy/sql_measures.py`
+
+```sql
+SELECT count(*)                                                   AS snapshots,
+       median(spread)                                             AS spread_median,
+       avg(spread)                                                AS spread_mean,
+       quantile_cont(spread, 0.90)                                AS spread_p90,
+       quantile_cont(spread, 0.99)                                AS spread_p99,
+       max(spread)                                                AS spread_max,
+       100.0 * count(*) FILTER (spread <= 0.5) / count(*)         AS pct_le_half,
+       avg(mid)                                                   AS mid_mean
+FROM (SELECT (bid_0_price + ask_0_price) / 2 AS mid,
+             ask_0_price - bid_0_price       AS spread
+      FROM book)
+```
+
+## Python — `src/datastudy/measures.py`
+
+```python
+def spread_and_mid(book: BookSeries) -> SpreadAndMid:
+    """Spread and mid over the day's snapshots."""
+    spread, mid = book.spread_usd, book.mid_usd
+    return SpreadAndMid(
+        snapshots=len(book),
+        spread_median_usd=float(np.median(spread)),
+        spread_mean_usd=float(spread.mean()),
+        spread_p90_usd=float(np.percentile(spread, 90)),
+        spread_p99_usd=float(np.percentile(spread, 99)),
+        spread_max_usd=float(spread.max()),
+        pct_le_half_usd=float(100 * (spread <= 0.5).mean()),
+        mid_mean_usd=float(mid.mean()),
+    )
+```
+
+`quantile_cont` and `np.percentile` both interpolate linearly at position
+`(n − 1)·q`. That is an assumption, not a coincidence, and the test is what holds it.
 
 ## One row, by hand
 
@@ -49,45 +101,6 @@ The ask side of the same row, measured from the mid:
 
 These two numbers are one definition among several — a size-weighted mid, for one —
 which is [an open issue](../open-issues.md).
-
-✓ `test_spread_and_mid_sql_is_right` · ✓ `test_spread_and_mid_python_is_right` — [the check](#the-check)
-
-## SQL — `src/datastudy/sql_measures.py`
-
-```sql
-SELECT count(*)                                                   AS snapshots,
-       median(spread)                                             AS spread_median,
-       avg(spread)                                                AS spread_mean,
-       quantile_cont(spread, 0.90)                                AS spread_p90,
-       quantile_cont(spread, 0.99)                                AS spread_p99,
-       max(spread)                                                AS spread_max,
-       100.0 * count(*) FILTER (spread <= 0.5) / count(*)         AS pct_le_half,
-       avg(mid)                                                   AS mid_mean
-FROM (SELECT (bid_0_price + ask_0_price) / 2 AS mid,
-             ask_0_price - bid_0_price       AS spread
-      FROM book)
-```
-
-## Python — `src/datastudy/measures.py`
-
-```python
-def spread_and_mid(book: BookSeries) -> SpreadAndMid:
-    """Spread and mid over the day's snapshots."""
-    spread, mid = book.spread_usd, book.mid_usd
-    return SpreadAndMid(
-        snapshots=len(book),
-        spread_median_usd=float(np.median(spread)),
-        spread_mean_usd=float(spread.mean()),
-        spread_p90_usd=float(np.percentile(spread, 90)),
-        spread_p99_usd=float(np.percentile(spread, 99)),
-        spread_max_usd=float(spread.max()),
-        pct_le_half_usd=float(100 * (spread <= 0.5).mean()),
-        mid_mean_usd=float(mid.mean()),
-    )
-```
-
-`quantile_cont` and `np.percentile` both interpolate linearly at position
-`(n − 1)·q`. That is an assumption, not a coincidence, and the test is what holds it.
 
 ## The answer on the real day
 
