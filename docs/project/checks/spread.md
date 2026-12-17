@@ -1,10 +1,11 @@
 # 2. The spread and the mid
 
-![The quoted spread over the day: its distribution, and the share of snapshots at or under a given one](../../img/spread-distribution.png)
+![The spread and the mid at one moment in the book](../../img/spread-and-mid.png)
 
-*Left: every snapshot's spread, clipped at 2 USD, on a log count so the tail stays
-visible. Right: the same day as an empirical CDF. Drawn from `measures.spread_and_mid`
-over 863,465 snapshots — the lines sit at the numbers the page quotes.*
+*Row 431,763 of [the book table](../dataset-book.md) — one snapshot of the ladder,
+[the raw data](../rows.md). Best bid **19,309.48**, best ask **19,309.89**: the spread is
+the gap between them, **0.41 USD**, and the mid is halfway, **19,309.685**. The faint
+ticks a level behind the touch are levels 1 — the ladder continues outwards from there.*
 
 **The question.** Every snapshot has a best bid and a best ask. What is the
 distribution of the spread and the mid over the day?
@@ -16,12 +17,13 @@ distribution of the spread and the mid over the day?
 > (retrieved 2026-12-17). On this day: a median **0.41 USD** on a **0.01 USD** tick —
 > 0.21 bps of a 19,325.8 mid.
 
-**Reading the chart.** The spread lives on a 0.01 USD tick, and the day sits on a
-handful of them: **0.41 USD** is the median — 0.21 bps of a 19,325.8 mid — and
-**59.5 %** of all 863,465 snapshots are at 0.50 USD or less. The tail is real but
-short: p90 is 0.88, p99 is 1.36, and the widest spread in the file is **15.62 USD**.
-The two panels say the same thing twice — the left counts the snapshots at each
-spread, the right is the share of the day at or under a given one.
+**Reading the chart.** The spread is one number for the whole book at one instant: the
+distance between the best price a seller is quoting and the best price a buyer is
+bidding. This row's **0.41 USD** is also the day's median, on a **0.01 USD** tick — 0.21
+bps of a 19,325.8 mid. The mid, halfway between the two, is the zero every other page
+measures from. Over the day the spread has a long but shallow tail: **59.5 %** of the
+863,465 snapshots sit at 0.50 USD or less, p90 is 0.88, p99 is 1.36, and the widest is
+**15.62 USD**.
 
 ✓ `test_spread_and_mid_sql_is_right` · ✓ `test_spread_and_mid_python_is_right` — [the check](#the-check)
 

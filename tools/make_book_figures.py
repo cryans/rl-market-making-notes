@@ -8,8 +8,8 @@ for the main narrative yet:
                                  X USD of the mid, cumulatively
   3. `book-heatmap-60s.png`      60 seconds of the book as a price x time heatmap:
                                  where the resting size sits, and how it moves
-  4. `spread-distribution.png`   the day's quoted spread: its distribution, and how
-                                 much of the day is at or under a given spread
+  4. `spread-and-mid.png`        one moment in the book: best bid, best ask, the spread
+                                 between them, the mid halfway
   5. `mid-moves.png`             how far the mid moves over 1 s, 10 s and 60 s, and how
                                  often that is further than the whole spread
 
@@ -36,6 +36,7 @@ BOOK = (HERE / "data" / "sample.crypto.lake" / "book" / "exchange=BINANCE"
 IMG = HERE.parent / "docs" / "img"
 OUT = HERE / "out"          # heatmaps: tried and set aside, kept out of docs/
 ROW = 431744            # 12:00:00.048 UTC
+SPREAD_ROW = 431763     # 12:00:01.948 UTC — the row the spread page works through
 LEVELS = 20
 WINDOW = 600            # snapshots = 60 s at 10 Hz
 
@@ -320,59 +321,64 @@ def chart_heatmap_binned(ts_all, band=2.0, binw=0.1):
     return mat
 
 
-def chart_spread(book, m):
-    """The quoted spread over the day: its distribution, and the day under a given one.
+def chart_spread(snap, m):
+    """One moment in the book: the best bid, the best ask, the spread and the mid.
 
-    `book` is the `BookSeries` and `m` the `measures.spread_and_mid` result, so the lines
-    are drawn at the published numbers rather than a second pass over the column.
+    `snap` is the `BookSnapshot` the spread page works through — row 431,763 — so the
+    four numbers are that row's own; `m` is the day's `measures.spread_and_mid`, printed
+    for context. Level 1 either side is drawn faint: the gap is between two prices of a
+    ladder, not between two prices on their own.
     """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fs.apply(plt)
-    spread = book.spread_usd
-    fig, ax = plt.subplots(1, 2, figsize=(11.0, 4.2), dpi=150)
+    bid, ask = snap.best_bid.price_usd, snap.best_ask.price_usd
+    mid, spread = snap.mid_usd, snap.spread_usd
+    fig, ax = plt.subplots(figsize=(8.6, 3.6), dpi=150)
+    ax.set_xlim(bid - 0.80, ask + 0.80)
+    ax.set_ylim(0.0, 1.0)
+    ax.set_yticks([])
+    for side in ("left", "right", "top"):
+        ax.spines[side].set_visible(False)
 
-    ax[0].hist(spread, bins=np.linspace(0.0, 2.0, 201), color=fs.BLUE, alpha=0.85, lw=0)
-    ax[0].axvline(m.spread_median_usd, color=fs.RED, lw=1.3,
-                  label=f"median {m.spread_median_usd:.2f}")
-    ax[0].axvline(m.spread_p90_usd, color=fs.AMBER, lw=1.2,
-                  label=f"p90 {m.spread_p90_usd:.2f}")
-    ax[0].axvline(m.spread_p99_usd, color=fs.PURPLE, lw=1.2,
-                  label=f"p99 {m.spread_p99_usd:.2f}")
-    ax[0].set_yscale("log")
-    ax[0].set_xlim(0.0, 2.0)
-    ax[0].set_xlabel("spread (USD)")
-    ax[0].set_ylabel("snapshots (log)")
-    ax[0].set_title(f"the distribution — {m.snapshots:,} snapshots, clipped at 2 USD",
-                    fontsize=10)
-    ax[0].legend(fontsize=8)
-    ax[0].grid(alpha=0.25)
+    # the ladder behind the touch, faint: level 1 a side
+    for lv in (snap.bids[1], snap.asks[1]):
+        ax.plot([lv.price_usd, lv.price_usd], [0.26, 0.38], color=fs.GREY, lw=1.0,
+                alpha=0.55)
+        ax.text(lv.price_usd, 0.16, f"level 1\n{lv.price_usd:,.2f}", ha="center",
+                va="top", fontsize=7.5, color=fs.GREY)
 
-    # the empirical CDF: how much of the day sits at or under a given spread
-    xs = np.linspace(0.0, 2.0, 401)
-    share = 100.0 * np.searchsorted(np.sort(spread), xs, side="right") / spread.size
-    ax[1].plot(xs, share, color=fs.GREEN, lw=1.6)
-    ax[1].plot([0.5], [m.pct_le_half_usd], "o", color=fs.RED, ms=5)
-    ax[1].annotate(f"{m.pct_le_half_usd:.1f} % of snapshots at 0.50 USD or less",
-                   xy=(0.5, m.pct_le_half_usd), xytext=(0.62, 18.0), fontsize=8.5,
-                   color=fs.TEXT, arrowprops=dict(arrowstyle="->", color=fs.TEXT, lw=0.8))
-    ax[1].set_xlim(0.0, 2.0)
-    ax[1].set_ylim(0.0, 100.0)
-    ax[1].set_xlabel("spread (USD)")
-    ax[1].set_ylabel("share at or under it (%)")
-    ax[1].set_title("the day under a given spread", fontsize=10)
-    ax[1].grid(alpha=0.25)
+    # the price line, the touch, the mid
+    ax.plot([bid - 0.80, ask + 0.80], [0.30, 0.30], color=fs.GRID, lw=0.9)
+    ax.plot([bid, bid], [0.22, 0.50], color=fs.GREEN, lw=2.4)
+    ax.plot([ask, ask], [0.22, 0.50], color=fs.RED, lw=2.4)
+    ax.plot([mid, mid], [0.34, 0.82], color=fs.GREY, ls=":", lw=1.2)
 
-    fig.suptitle("The quoted spread — one day of Binance BTC/USDT, 2022-10-01", fontsize=11)
+    ax.annotate("", xy=(ask, 0.62), xytext=(bid, 0.62),
+                arrowprops=dict(arrowstyle="<->", color=fs.AMBER, lw=1.4))
+    ax.text(mid, 0.66, f"spread {spread:.2f} USD", ha="center", va="bottom",
+            fontsize=9, color=fs.AMBER)
+    ax.text(mid, 0.86, f"mid {mid:,.3f}", ha="center", va="bottom", fontsize=8.5,
+            color=fs.TEXT)
+    ax.text(bid, 0.16, f"best bid\n{bid:,.2f}", ha="center", va="top", fontsize=8.5,
+            color=fs.GREEN)
+    ax.text(ask, 0.16, f"best ask\n{ask:,.2f}", ha="center", va="top", fontsize=8.5,
+            color=fs.RED)
+
+    ax.set_xlabel("price (USD)")
+    ax.set_title(
+        f"One moment in the book — row {SPREAD_ROW:,}, 2022-10-01 12:00:01.948 UTC\n"
+        f"the spread is the gap between the best bid and the best ask; the mid is "
+        f"halfway between them", fontsize=10)
     fig.tight_layout()
-    out = IMG / "spread-distribution.png"
+    out = IMG / "spread-and-mid.png"
     fig.savefig(out)
     plt.close(fig)
     print("wrote", out.name)
-    print(f"  median {m.spread_median_usd:.2f}, p90 {m.spread_p90_usd:.2f}, "
-          f"p99 {m.spread_p99_usd:.2f}, max {m.spread_max_usd:.2f}, "
-          f"{m.pct_le_half_usd:.1f} % at 0.50 USD or less")
+    print(f"  bid {bid:,.2f}, ask {ask:,.2f}, spread {spread:.2f}, mid {mid:,.3f} — "
+          f"the day: median {m.spread_median_usd:.2f}, "
+          f"{m.pct_le_half_usd:.1f} % of {m.snapshots:,} snapshots at 0.50 USD or less")
 
 
 def chart_mid_moves(book):
@@ -444,7 +450,7 @@ def main() -> int:
     ts_all = book.ts_ns
     chart_ladder(bp, bs, ap, as_, ts)
     chart_cumulative(c)
-    chart_spread(book, measures.spread_and_mid(book))
+    chart_spread(load.snapshot(BOOK, SPREAD_ROW), measures.spread_and_mid(book))
     chart_mid_moves(book)
     d = measures.depth_at_row(snap, ROW)
     chart_walk_step(c, d)
