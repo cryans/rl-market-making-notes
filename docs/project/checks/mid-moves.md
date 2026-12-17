@@ -1,4 +1,4 @@
-# 2. How far the mid moves over the spread
+# 3. How far the mid moves over the spread
 
 **The question.** The spread is the entire business, so: how often does the mid move
 further than the whole spread, over 1 s, 10 s and 60 s?

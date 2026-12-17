@@ -1,4 +1,4 @@
-# 1. The spread and the mid
+# 2. The spread and the mid
 
 **The question.** Every snapshot has a best bid and a best ask. What is the
 distribution of the spread and the mid over the day?

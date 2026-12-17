@@ -7,7 +7,7 @@ on [the worked example](fixture.md): five book snapshots and six trades, committ
 CSV so they can be checked in a spreadsheet.
 
 There is a fifth page, and it is not a measure: **[the shallow
-ladder](shallow-ladder.md)** counts the snapshots where measure 3's question has no
+ladder](shallow-ladder.md)** counts the snapshots where measure 1's question has no
 answer in the file at all, because the top 20 levels hold less than the target.
 
 ## Four layers, and why
@@ -74,9 +74,9 @@ The fixture is [on its own page](fixture.md), with the arithmetic shown.
 
 | # | measure | SQL | Python | fixture (by hand) | real day | test |
 | ---: | --- | --- | --- | --- | --- | --- |
-| 1 | [spread and mid](spread.md) | `SPREAD_SQL` | `measures.spread_and_mid` | 5 rows → median **0.40** | 863,465 rows → median **0.41** | `test_spread_and_mid_*_is_right` |
-| 2 | [how far the mid moves](mid-moves.md) | `MID_MOVES_SQL` | `measures.mid_moves` | 4 windows → median **0.45** | 79.2 % of 10 s windows |
-| 3 | [the depth curve](depth.md) | `DEPTH_SQL` | `measures.depth_at_row` | row 0 → **0.20/0.20/0.30** | row 431,744 → **0.44/0.60/0.72** | `test_depth_*_is_right` |
+| 1 | [the depth curve](depth.md) | `DEPTH_SQL` | `measures.depth_at_row` | row 0 → **0.20/0.20/0.30** | row 431,744 → **0.44/0.60/0.72** | `test_depth_*_is_right` |
+| 2 | [spread and mid](spread.md) | `SPREAD_SQL` | `measures.spread_and_mid` | 5 rows → median **0.40** | 863,465 rows → median **0.41** | `test_spread_and_mid_*_is_right` |
+| 3 | [how far the mid moves](mid-moves.md) | `MID_MOVES_SQL` | `measures.mid_moves` | 4 windows → median **0.45** | 79.2 % of 10 s windows |
 | 4 | [per-minute volume](minute-volume.md) | `MINUTE_VOLUME_SQL` | `measures.minute_volume` | 2 min → median **0.80** | 1,440 min → median **96.5** | `test_minute_volume_*_is_right` |
 
 All four are also compared directly, and the separation is enforced:

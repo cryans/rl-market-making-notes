@@ -1,4 +1,4 @@
-# 3. The depth curve from 20 levels
+# 1. The depth curve from 20 levels
 
 **The question.** Not *what does the book look like* but **based on current asks, what
 do I need to do to fill an order for 1.0 BTC right now.**
