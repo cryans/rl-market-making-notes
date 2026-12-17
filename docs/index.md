@@ -210,16 +210,12 @@ but nothing here supports a claim about a regime, another venue, or another peri
 
 ## 4. What I would do next
 
-1. **Pull 2022-10-02 and 10-03** and check every number above survives the day
-   change — especially the 10 Hz grid, the lag distribution and the spread in bps.
-2. **Join the book to the tape properly** (asof, behind the touch) and measure
+1. **Join the book to the tape properly** (asof, behind the touch) and measure
    mark-out at 1 s and 10 s by distance from the mid. That is one pass over 863k
    snapshots and it is the measurement this data is actually good for.
-3. **Quantify the 10 Hz sampling bias** against `sequence_number`: you can tell how
+2. **Quantify the 10 Hz sampling bias** against `sequence_number`: you can tell how
    many events each snapshot skipped, so you can bound what a faster sampler would
    have seen.
-4. **Add `level_1` (713,858 rows, best bid/ask only)** as a cross-check: a different
-   feed of the same day, and it should agree on the spread.
 
 ## How these notes were produced
 
