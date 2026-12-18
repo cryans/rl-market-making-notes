@@ -16,7 +16,9 @@
 
 ✓ `test_minute_volume_sql_is_right` · ✓ `test_minute_volume_python_is_right` — [the check](#the-check)
 
-## SQL — `src/datastudy/sql_measures_minute_volume.sql`
+## SQL
+
+`src/datastudy/sql_measures_minute_volume.sql`
 
 ```sql
 WITH t AS (
@@ -36,7 +38,9 @@ FROM m
 
 `sql_measures_minute_volume.py` runs it as it stands and hands the row to `MinuteVolume`.
 
-## Python — `src/datastudy/measures.py`
+## Python
+
+`src/datastudy/measures.py`
 
 ```python
 def minute_volume(bins: MinuteBins) -> MinuteVolume:

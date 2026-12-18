@@ -24,13 +24,15 @@ target.
 
 ✓ `test_depth_sql_is_right` · ✓ `test_depth_python_is_right` — [the check](#the-check)
 
-## SQL — `src/datastudy/sql_measures_depth_at_row.sql`
+## SQL
 
 The 20 levels are 40 columns, so the SQL unpivots them back into rows, cumulative-
 sums with a window function, and takes the first level that reaches each target:
 
+`src/datastudy/sql_measures_depth_at_row.sql`
+
 ```sql
-WITH r AS (SELECT * FROM book LIMIT 1 OFFSET 431744),
+WITH r AS (SELECT * FROM book LIMIT 1 OFFSET {row}),
      mid AS (SELECT (bid_0_price + ask_0_price) / 2 AS m FROM r),
      sz AS (UNPIVOT r ON COLUMNS('(bid|ask)_[0-9]+_size$')  INTO NAME col VALUE size),
      px AS (UNPIVOT r ON COLUMNS('(bid|ask)_[0-9]+_price$') INTO NAME col VALUE price),
@@ -45,19 +47,29 @@ WITH r AS (SELECT * FROM book LIMIT 1 OFFSET 431744),
                FROM lv JOIN lp USING (side, lvl))
 SELECT side,
        (SELECT m FROM mid) AS mid,
-       min(CASE WHEN cum >= 0.5 THEN abs(price - (SELECT m FROM mid)) END) AS "d0",
-       min(CASE WHEN cum >= 1.0 THEN abs(price - (SELECT m FROM mid)) END) AS "d1",
-       min(CASE WHEN cum >= 2.0 THEN abs(price - (SELECT m FROM mid)) END) AS "d2"
+       min(CASE WHEN cum >= {t0} THEN abs(price - (SELECT m FROM mid)) END) AS "d0",
+       min(CASE WHEN cum >= {t1} THEN abs(price - (SELECT m FROM mid)) END) AS "d1",
+       min(CASE WHEN cum >= {t2} THEN abs(price - (SELECT m FROM mid)) END) AS "d2"
 FROM curve GROUP BY side ORDER BY side
 ```
 
 `sql_measures_depth_at_row.py` formats `{row}` and the three targets, runs it, and reads the row per side into `DepthAtRow`.
 
+Neither the row nor the target is written into the query: **both are parameters**, and the
+numbers on this page are the result of one call,
+`sql_depth_at_row(con, 431744)` — the row it is asked about and `TARGETS_BTC`, the
+module's default `(0.5, 1.0, 2.0)`, formatted into `{t0}`, `{t1}`, `{t2}`. The row is
+itself derived rather than declared: 431,744 is what `measures.row_at(book, NOON_NS)`
+returns for the first snapshot at or after noon, and it reaches the SQL as `{row}`. Ask
+about another instant by formatting another row — nothing in the `.sql` changes.
+
 The `COLUMNS('(bid|ask)_[0-9]+_size$')` pattern is a **regex**, not a LIKE: `*_size`
 is compiled as a regex and fails on the `*`. And note `min(CASE WHEN cum >= target
 …)` over an already-cumulative column — that is the walk, not an interpolation.
 
-## Python — `src/datastudy/measures.py`
+## Python
+
+`src/datastudy/measures.py`
 
 ```python
 def depth_at_row(snapshot: BookSnapshot, row: int = 0,

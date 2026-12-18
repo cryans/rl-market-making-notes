@@ -21,7 +21,9 @@ one-second windows, **79.3 %** of ten-second ones and **92.5 %** of minute-long 
 
 ✓ `test_mid_moves_sql_is_right` · ✓ `test_mid_moves_python_is_right` — [the check](#the-check)
 
-## SQL — `src/datastudy/sql_measures_mid_moves.sql`
+## SQL
+
+`src/datastudy/sql_measures_mid_moves.sql`
 
 ```sql
 WITH m AS (SELECT timestamp AS ts, (bid_0_price + ask_0_price) / 2 AS mid
@@ -32,13 +34,18 @@ SELECT count(*)                                                          AS wind
        quantile_cont(abs(b.mid - a.mid), 0.90)                           AS p90,
        quantile_cont(abs(b.mid - a.mid), 0.99)                           AS p99,
        max(abs(b.mid - a.mid))                                           AS worst,
-       100.0 * count(*) FILTER (abs(b.mid - a.mid) >= (SELECT r FROM spread_ref)) / count(*) AS pct_ge_ref,
-       (SELECT r FROM spread_ref) AS ref
+       100.0 * count(*) FILTER (abs(b.mid - a.mid) >= {ref}) / count(*) AS pct_ge_ref,
+       {ref} AS ref
 FROM m a
-ASOF JOIN m b ON b.ts >= a.ts + CAST(10 AS BIGINT) * 1000000000
+ASOF JOIN m b ON b.ts >= a.ts + CAST({seconds} AS BIGINT) * 1000000000
 ```
 
 `sql_measures_mid_moves.py` formats `{seconds}` and `{ref}`, runs it, and hands the row to `MidMoves` — the threshold it reports is the one the query returned.
+
+Neither placeholder is a number written into the query: `{seconds}` is the horizon the
+caller asks for — **1, 10 and 60** for the three curves on this page, one run per
+horizon — and `{ref}` is not a value at all but the scalar subquery
+`(SELECT r FROM spread_ref)`, read off the book the run is holding.
 
 The `CAST(... AS BIGINT)` is not decoration: `10 * 1000000000` overflows int32 in
 DuckDB and the query fails.
@@ -49,7 +56,9 @@ same median off `book.spread_usd`. So the percentage means *moved at least as fa
 spread* on whatever day the file holds — on this one 0.41 USD, on the fixture 0.40, with
 no constant in the code to go stale.
 
-## Python — `src/datastudy/measures.py`
+## Python
+
+`src/datastudy/measures.py`
 
 ```python
 def mid_move_series(book: BookSeries, seconds: int) -> MidMoveSeries:

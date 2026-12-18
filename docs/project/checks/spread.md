@@ -36,7 +36,9 @@ The mid, halfway between bid and ask, is the zero every other page measures from
 
 ✓ `test_spread_and_mid_sql_is_right` · ✓ `test_spread_and_mid_python_is_right` — [the check](#the-check)
 
-## SQL — `src/datastudy/sql_measures_spread_and_mid.sql`
+## SQL
+
+`src/datastudy/sql_measures_spread_and_mid.sql`
 
 ```sql
 SELECT count(*)                                                   AS snapshots,
@@ -54,7 +56,9 @@ FROM (SELECT (bid_0_price + ask_0_price) / 2 AS mid,
 
 `sql_measures_spread_and_mid.py` is the runner: it reads this file, runs it — there are no placeholders to fill — and hands the row to `SpreadAndMid`.
 
-## Python — `src/datastudy/measures.py`
+## Python
+
+`src/datastudy/measures.py`
 
 ```python
 def spread_and_mid(book: BookSeries) -> SpreadAndMid:
@@ -93,33 +97,48 @@ to 19,483.87, and the 324 bands say where the price spent its time.
 
 ✓ `test_the_histograms_python_are_right` · ✓ `test_the_histograms_sql_are_right` — [the check](#the-check)
 
-### SQL — `src/datastudy/sql_measures_spread_histogram.sql` and `sql_measures_mid_histogram.sql`
+### SQL
 
 The spread is binned in **whole ticks** — `round(spread / 0.01)` first, then integer
 division — because the day's prices sit on the 0.01 grid, and binning `spread / 0.05`
 would put 0.15 USD on the wrong side of a boundary. Bin **-1** is the tail past the cap.
 
+`src/datastudy/sql_measures_spread_histogram.sql`
+
 ```sql
-SELECT CASE WHEN b < 40 THEN b ELSE -1 END AS bin,
+SELECT CASE WHEN b < {bins} THEN b ELSE -1 END AS bin,
        count(*)                                AS n
-FROM (SELECT CAST(round((ask_0_price - bid_0_price) / 0.01) AS BIGINT) // 5 AS b
+FROM (SELECT CAST(round((ask_0_price - bid_0_price) / 0.01) AS BIGINT) // {bin_ticks} AS b
       FROM book)
 GROUP BY 1 ORDER BY 1
 ```
 
 The first query is `sql_measures_spread_histogram.py`'s: it formats `{bin_ticks}` and `{bins}`, runs it, and fills the empty bins with zeros on the way into `Histogram`.
 
+Both are parameters, not grid sizes baked into the SQL: the call behind the picture is the
+default one, `bin_ticks=5` (a 0.05 USD bin) and `bins = cap_ticks // bin_ticks = 200 // 5 = 40`
+— 40 bins to 2.00 USD, everything past that in bin **-1**. Widen the bins and the query is
+the same query with two other numbers formatted into it.
+
 The mid is an average and not a quoted price, so it needs no grid — and the bands the
 `GROUP BY` never returns (an hour with no snapshot in it) read as zero in the wrapper:
 
+`src/datastudy/sql_measures_mid_histogram.sql`
+
 ```sql
-SELECT CAST(floor((bid_0_price + ask_0_price) / 2 / 1.0) AS BIGINT) AS band,
+SELECT CAST(floor((bid_0_price + ask_0_price) / 2 / {bin_usd}) AS BIGINT) AS band,
        count(*)                                                          AS n
 FROM book
 GROUP BY band ORDER BY band
 ```
 
-### Python — the two histograms
+`sql_measures_mid_histogram.py` formats `{bin_usd}` — **1.0** USD for the 324 bands quoted
+above — and rebuilds the range from the lowest and highest band the query returned, since
+`GROUP BY` says nothing about an empty one.
+
+### Python
+
+`src/datastudy/measures.py`
 
 ```python
 def spread_histogram(book: BookSeries, bin_ticks: int = SPREAD_BIN_TICKS,

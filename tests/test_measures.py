@@ -328,6 +328,52 @@ def test_the_rows_page_is_what_the_files_say():
                 f"{table} row {index} {key}: {value!r} != {want!r}"
 
 
+def test_the_code_the_pages_quote_names_its_file():
+    """The line directly above a quoted block is the path of the file it is.
+
+    A reader never has to guess where a block came from, and the query is the `.sql`
+    file verbatim — placeholders and all. Readers see `{row}`, `{seconds}`, `{t0}` in the
+    query and the values the page used named in the prose, never a number formatted in: a
+    page that inlines the value shows a constant where the code has a parameter, and
+    nothing would say the two had come apart. This is the test that says so.
+
+    The standalone examples — the pyarrow readers on the dataset pages, the use of the
+    types on `checks/types.md` — are not files in this repository, so they carry no path;
+    every block that is a file does. No data needed: this is a check on text.
+    """
+    sqls = {p.read_text(encoding="utf-8").rstrip("\n"): p.relative_to(ROOT).as_posix()
+            for p in (ROOT / "src" / "datastudy").glob("sql_measures_*.sql")}
+    quoted: list[tuple[Path, str, str, str]] = []      # page, language, label, body
+    for page in sorted((ROOT / "docs").rglob("*.md")):
+        lines = page.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            if not line.startswith("```") or line == "```":
+                continue
+            end = lines.index("```", i + 1)
+            j = i - 1
+            while j >= 0 and not lines[j].strip():      # the label sits directly above
+                j -= 1
+            label = lines[j].strip().strip("`") if j >= 0 else ""
+            quoted.append((page, line[3:], label, "\n".join(lines[i + 1:end])))
+    assert sum(1 for _, lang, _, _ in quoted if lang == "sql") >= 5
+
+    for page, lang, label, body in quoted:
+        where = page.relative_to(ROOT)
+        if lang == "sql":
+            path = sqls.get(body)
+            assert path, (
+                f"{where} quotes SQL that is not a src/datastudy/sql_measures_*.sql file "
+                f"verbatim — a placeholder filled in, or the query has drifted from the "
+                f"file:\n{body}")
+            assert label == path, f"{where}: the SQL is {path}, labelled {label!r}"
+        elif lang == "python" and body.startswith("def "):
+            # an excerpt of a function: the path above it is the module it is defined in
+            assert label.endswith(".py") and (ROOT / label).is_file(), \
+                f"{where}: no path above the excerpt, or not a file here: {label!r}"
+            assert body.splitlines()[0] in (ROOT / label).read_text(encoding="utf-8"), \
+                f"{where}: {body.splitlines()[0]!r} is not in {label}"
+
+
 @needs_real
 def test_the_sweep_the_page_walks_through():
     """Integration: row 508,616 — buying 1 BTC off the asks, level by level.
