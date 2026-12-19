@@ -245,6 +245,30 @@ class MidMoves:
 
 
 @dataclass(frozen=True, slots=True)
+class Histogram:
+    """Counts per bin — the shape of one column over the day.
+
+    Bin *i* is `[edges_usd[i], edges_usd[i+1])`, so `edges_usd` has one entry more than
+    `counts`. `over` counts the values at or beyond the last edge: the spread's tail
+    past the cap. The mid histogram has no tail — its last edge is the top of the last
+    occupied bin.
+    """
+
+    width_usd: float
+    edges_usd: F64
+    counts: I64
+    over: int
+
+    def __len__(self) -> int:
+        return int(self.counts.size)
+
+    @property
+    def binned(self) -> int:
+        """How many values fell inside the bins (the rest are `over`)."""
+        return int(self.counts.sum())
+
+
+@dataclass(frozen=True, slots=True)
 class DepthCurveSide:
     """One side of one snapshot, walked outwards from the touch."""
 
