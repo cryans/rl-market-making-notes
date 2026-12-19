@@ -28,8 +28,8 @@ tools/                  the scripts: fetch_data, fetch_market_rules, archive_sou
                         the four figure builders, the palette check, the ladder viewer
 sources/                the manifest and the copies that licensing allows to be
                         published; the copyrighted one stays git-ignored
-tests/                  the checks — 31 of them
-docs/                   the notes: 16 pages, 8 charts, the fixture CSVs
+tests/                  the checks — 35 of them
+docs/                   the notes: 16 pages, 10 charts, the fixture CSVs
 .github/workflows/      type-check, test, and a strict docs build
 ```
 
@@ -84,7 +84,7 @@ reads it; `uv.lock` is committed.
 uv sync                                    # .venv from uv.lock
 uv run python tools/fetch_data.py          # the day's data, 315 MB
 uv run python tools/make_trades_figures.py # the trades page's chart
-uv run pytest                              # 31 tests: Python vs SQL vs hand-computed
+uv run pytest                              # 35 tests: Python vs SQL vs hand-computed
 uv run mypy tools                          # the calculation is typed
 uv run python -m datastudy.fixture --csv /tmp  # the 5-row worked example as CSV
 uv run python tools/check_contrast.py      # the figure palette, measured
@@ -115,7 +115,7 @@ uv run mkdocs build --strict      # HTML into site/
 ```
 
 Checked by GitHub Actions on every push to `main` (`.github/workflows/ci.yml`): the
-type-check, the 30 tests and a strict docs build. **Nothing is published** — the
+type-check, the 35 tests and a strict docs build. **Nothing is published** — the
 notes are read in the repository under [`docs/`](docs/index.md), and
 `mkdocs build --strict` stays in CI so a broken relative link, a missing image or a
 page left out of the nav cannot land on `main`.

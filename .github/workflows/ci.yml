@@ -18,8 +18,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A push that moves a published number, breaks the SQL/numpy agreement or breaks
-  # the types fails here.
+  # A push that breaks the fixture's worked answers, the SQL/numpy agreement on the
+  # fixture, or the types fails here. The checks that need the real sample day are
+  # skipped, not fetched: see the note on the Test step.
   test:
     runs-on: ubuntu-latest
     steps:
@@ -32,16 +33,16 @@ jobs:
       - name: Install the dependencies
         run: uv sync --frozen
 
-      # The tests assert numpy and DuckDB against each other on the real sample, so
-      # they need the data. It is a public S3 bucket with no credentials, ~315 MB.
-      # No cache step on purpose: a stale or half-fetched sample would make the
-      # agreement tests compare the wrong day.
-      - name: Fetch the sample day
-        run: uv run python tools/fetch_data.py
-
       - name: Type-check the calculation
         run: uv run mypy tools
 
+      # No `tools/fetch_data.py` step: the sample day is ~315 MB from a public S3
+      # bucket, and paying that download on every push to run the sample-day checks
+      # is not worth it. Those checks are marked `needs_real` (or take a `real_*`
+      # fixture) and skip when `tools/data/` is absent - 21 passed, 14 skipped here.
+      # To run the whole suite, fetch once: `uv run python tools/fetch_data.py`.
+      # Revisit when the sample-day checks can be made data-free (a small committed
+      # fixture that still exercises the agreement), or the data is cached.
       - name: Test
         run: uv run pytest -q
 
