@@ -54,7 +54,7 @@ packages = ["src/datastudy", "src/rl_market_making_notes"]
 # downward only (subsystem -> core), and it lives in the optional `sidecar`
 # extra so the public CI never has to resolve it.
 [tool.uv.sources]
-klario = { git = "git@github.com:cryans/klario.git", subdirectory = "core" }
+klario = { git = "ssh://git@github.com/cryans/klario.git", subdirectory = "core" }
 
 # The checks are in tests/ and import `datastudy` as an installed package — no
 # sys.path games.
