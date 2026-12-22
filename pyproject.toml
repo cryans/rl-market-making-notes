@@ -49,12 +49,12 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/datastudy", "src/rl_market_making_notes"]
 
-# The core is consumed from GitHub, by HTTPS, matching owid-co2-docs. It is
-# PRIVATE, so the source only resolves for someone with access (SSH/HTTPS auth).
-# The dependency is downward only (subsystem -> core), and it lives in the
-# optional `sidecar` extra so the public CI never has to resolve it.
+# The core is consumed from GitHub over SSH (the repo is PRIVATE, and this
+# machine authenticates with an SSH key, not an HTTPS token). The dependency is
+# downward only (subsystem -> core), and it lives in the optional `sidecar`
+# extra so the public CI never has to resolve it.
 [tool.uv.sources]
-klario = { git = "https://github.com/cryans/klario", subdirectory = "core" }
+klario = { git = "git@github.com:cryans/klario.git", subdirectory = "core" }
 
 # The checks are in tests/ and import `datastudy` as an installed package — no
 # sys.path games.
