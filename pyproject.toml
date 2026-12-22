@@ -50,12 +50,14 @@ dev = [
 packages = ["src/datastudy", "src/rl_market_making_notes"]
 
 # The core is consumed from GitHub over SSH (the repo is PRIVATE, and this
-# machine authenticates with an SSH key, not an HTTPS token). It is PINNED to a
-# specific revision so resolution is deterministic and does not chase HEAD. The
-# dependency is downward only (subsystem -> core), and it lives in the optional
-# `sidecar` extra so the public CI never has to resolve it.
+# machine authenticates with an SSH key, not an HTTPS token). It follows `main`
+# (no rev pin), matching owid-co2-docs; `uv.lock` records the commit it resolved
+# to AND pins every transitive dependency (fastapi, uvicorn, mkdocs, ...), which
+# is the real reproducibility pin. The dependency is downward only
+# (subsystem -> core), and it lives in the optional `sidecar` extra so the
+# public CI never has to resolve it.
 [tool.uv.sources]
-klario = { git = "ssh://git@github.com/cryans/klario.git", subdirectory = "core", rev = "0822e23fa20caef73cfdc3f4cf4c118cb5396a37" }
+klario = { git = "ssh://git@github.com/cryans/klario.git", subdirectory = "core" }
 
 # The checks are in tests/ and import `datastudy` as an installed package — no
 # sys.path games.

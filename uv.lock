@@ -396,7 +396,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "klario", marker = "extra == 'sidecar'", git = "ssh://git@github.com/cryans/klario.git?subdirectory=core&rev=0822e23fa20caef73cfdc3f4cf4c118cb5396a37" },
+    { name = "klario", marker = "extra == 'sidecar'", git = "ssh://git@github.com/cryans/klario.git?subdirectory=core" },
     { name = "mkdocs-material", specifier = "==9.8.2" },
 ]
 provides-extras = ["sidecar"]
@@ -785,7 +785,7 @@ wheels = [
 [[package]]
 name = "klario"
 version = "0.1.0"
-source = { git = "ssh://git@github.com/cryans/klario.git?subdirectory=core&rev=0822e23fa20caef73cfdc3f4cf4c118cb5396a37#0822e23fa20caef73cfdc3f4cf4c118cb5396a37" }
+source = { git = "ssh://git@github.com/cryans/klario.git?subdirectory=core#0822e23fa20caef73cfdc3f4cf4c118cb5396a37" }
 dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
