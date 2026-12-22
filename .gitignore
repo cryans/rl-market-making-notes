@@ -23,3 +23,4 @@ sources/archive/
 # The working folder for a round of editing: a worklist and the smoke check that
 # goes with it. Untracked on purpose - it is the state of a session, not a document.
 .work/
+.uv-cache/

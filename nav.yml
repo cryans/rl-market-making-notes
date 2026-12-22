@@ -1,0 +1,44 @@
+# Navigation for the RL Market Making documentation subsystem
+# (rl-market-making-notes).
+#
+# Paths are relative to docs/. This file lives OUTSIDE docs/ on purpose: the
+# docs directory is copied wholesale into the staged build tree, so a nav file
+# inside it would be published as a web asset.
+#
+# Served to the core in the docs manifest and nested under this section's
+# nav_label ("RL Market Making") in the unified site - so the nav must NOT
+# repeat the section name.
+#
+# Every top-level entry is a GROUP, never a bare page. A bare page beside groups
+# triggers a known rendering fault in the unified sidebar. Do not flatten this
+# without re-checking the rendered sidebar.
+#
+# This mirrors the mkdocs.yml `nav:` block, which stays the single source for
+# the local `mkdocs serve` preview; the two must agree.
+
+- Start here:
+    - Overview: index.md
+
+- The dataset:
+    - The dataset: project/dataset.md
+    - The book table: project/dataset-book.md
+    - The trades table: project/dataset-trades.md
+    - The rows: project/rows.md
+
+- The venue:
+    - About Binance: project/binance.md
+    - The venue's rules: project/market-rules.md
+
+- Checks:
+    - The four measures, checked: project/checks/index.md
+    - The worked example (1 sheet): project/checks/fixture.md
+    - The types: project/checks/types.md
+    - The five checks:
+        - 1. The spread and the mid: project/checks/spread.md
+        - 2. The depth curve: project/checks/depth.md
+        - 3. How far the mid moves: project/checks/mid-moves.md
+        - 4. Per-minute volume: project/checks/minute-volume.md
+        - 5. The shallow ladder: project/checks/shallow-ladder.md
+
+- Open issues:
+    - Open issues: project/open-issues.md

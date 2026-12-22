@@ -24,6 +24,18 @@ dependencies = [
     "mkdocs-material==9.8.2",
 ]
 
+# STRICT UNIDIRECTIONAL DEPENDENCY:
+# This project may depend on the core platform (klario) and on nothing else
+# internal. The sidecar depends on klario; it is OPTIONAL (not a base
+# dependency) so the public CI can build the docs and run the data-study checks
+# without access to the private klario repository. Run it with:
+#     uv run --extra sidecar rl-market-making-notes
+[project.optional-dependencies]
+sidecar = ["klario"]
+
+[project.scripts]
+rl-market-making-notes = "rl_market_making_notes.app:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
@@ -35,7 +47,14 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/datastudy"]
+packages = ["src/datastudy", "src/rl_market_making_notes"]
+
+# The core is consumed from GitHub, by HTTPS, matching owid-co2-docs. It is
+# PRIVATE, so the source only resolves for someone with access (SSH/HTTPS auth).
+# The dependency is downward only (subsystem -> core), and it lives in the
+# optional `sidecar` extra so the public CI never has to resolve it.
+[tool.uv.sources]
+klario = { git = "https://github.com/cryans/klario", subdirectory = "core" }
 
 # The checks are in tests/ and import `datastudy` as an installed package — no
 # sys.path games.
